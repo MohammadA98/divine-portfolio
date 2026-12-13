@@ -563,9 +563,16 @@ $('menuBtn').onclick = openMenu;
 $('menuClose').onclick = closeMenu;
 $('openTerm').onclick = () => { closeMenu(); focusShrine(); };
 $('openPlain').onclick = () => { closeMenu(); showPlain(true); };
-$('resetSave').onclick = () => {
-  if (!confirm('Erase the memory card and start over?')) return;
-  localStorage.removeItem(SAVE_KEY);
+// two-tap confirm: confirm() is blocked in sandboxed frames
+let eraseArmed = 0;
+$('resetSave').onclick = (e) => {
+  if (performance.now() - eraseArmed > 3000) {
+    eraseArmed = performance.now();
+    e.currentTarget.textContent = 'tap again to erase';
+    setTimeout(() => (e.currentTarget.textContent = 'erase memory card'), 3000);
+    return;
+  }
+  try { localStorage.removeItem(SAVE_KEY); } catch {}
   location.reload();
 };
 $('muteBtn').onclick = () => {
