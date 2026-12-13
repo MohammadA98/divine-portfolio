@@ -111,6 +111,11 @@ export class CameraRig {
       Math.max(0.3, c.target.y + Math.sin(c.pitch) * c.dist),
       c.target.z + Math.cos(c.yaw) * cp * c.dist
     );
+    if (this.shake) {
+      pos.x += (Math.random() - 0.5) * this.shake;
+      pos.y += (Math.random() - 0.5) * this.shake;
+      pos.z += (Math.random() - 0.5) * this.shake;
+    }
     const dir = _dir.copy(c.target).sub(pos);
     dir.applyAxisAngle(_up, this.look.yaw + (parallax?.x || 0) * -0.03);
     _right.crossVectors(dir, _up).normalize();

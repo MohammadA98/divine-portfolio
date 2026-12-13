@@ -48,3 +48,19 @@ Edit `src/content.js`:
 
 Konami code (wireframe) · triple-tap the hood · stay idle for a minute ·
 terminal: `sudo`, `rm`, `vim`, `salam`, `make` · `#debug` exposes `window.__dm`.
+
+## Round two: the hollow and the boss
+
+- **High-poly figure** (`src/figure.js`) on render layer 1, drawn at full resolution after the low-res
+  world; a full-res depth pre-pass of solid world meshes (layer 2) keeps occlusion correct.
+- **Second arm** (`src/props.js`): an IK arm soldering beside the figure that periodically turns to the
+  viewer. Click it.
+- **Wires**: one merged mesh of cables in eight colours.
+- **Twelve pillars**, including the pinned GitHub repos (ASL subtitles, VR vision suite, digit
+  recognition, sentiment, stock prediction). **Nine relics**, Baofeng included.
+- **Boss fight**: collect all nine relics, click the hollow on top of the shrine. The sanctum
+  crumbles (`src/boss.js`), the screen turns red, ADHD (Lord of a Thousand Tabs) rises, and the fight
+  plays in the terminal (`src/fight.js`, rounds in `BOSS` in `content.js`). After victory the
+  terminal's `fight` command starts a rematch.
+- **Music** (`src/audio.js`): an SATB chorale in D minor on organ and choir, with a beat that layers
+  in as you progress; boss mode is 150 to 168 bpm Phrygian with distorted bass and sirens.

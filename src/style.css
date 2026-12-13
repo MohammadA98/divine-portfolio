@@ -148,3 +148,41 @@ a { color: var(--green); }
 @media (prefers-reduced-motion: reduce) {
   .blink, .dl-next { animation: none; }
 }
+
+/* Boss fight */
+.term-frame.fight { background: #140202; border-color: #ff2a2a; box-shadow: 0 0 60px rgba(255,30,30,0.35); }
+.term-frame.fight .term-out { color: #ffb0b0; }
+.term-frame.fight .prompt, .term-frame.fight #termIn { color: #ff6060; caret-color: #ff6060; }
+.fight-hud { padding: 8px 12px; border-bottom: 1px solid #4a0a0a; font-size: 11px; letter-spacing: 0.12em; }
+.fh-row { display: flex; justify-content: space-between; gap: 1rem; color: #ff6060; margin-bottom: 6px; flex-wrap: wrap; }
+.fh-focus { color: var(--green); }
+.fh-bar { height: 8px; background: #2a0505; border: 1px solid #5a0f0f; }
+.fh-hp { height: 100%; background: linear-gradient(90deg, #ff2a2a, #8a1f1f); transition: width 0.4s ease; }
+.fh-timer { height: 3px; background: #200; margin-top: 6px; }
+.fh-timer div { height: 100%; background: #ffcf4a; width: 100%; }
+.term-out .boss { color: #ff4a4a; font-weight: bold; }
+.term-out .hit { color: var(--green); font-weight: bold; }
+.term-out .big { font-size: 15px; letter-spacing: 0.08em; }
+.fight-opts { display: grid; gap: 6px; margin: 8px 0 12px; }
+.fight-opt { text-align: left; border: 1px solid #5a0f0f; background: #1d0404; color: #ffd0d0; padding: 10px 12px; font-size: 14px; min-height: 44px; }
+.fight-opt b { color: #ff6060; margin-right: 8px; }
+.fight-opt:hover:not(:disabled) { border-color: #ff4a4a; background: #2a0606; }
+.fight-opt.right { border-color: var(--green); color: var(--green); background: #04140a; }
+.fight-opt.wrong { border-color: #ff2a2a; text-decoration: line-through; opacity: 0.7; }
+.fight-opt:disabled { cursor: default; }
+.fight-opt.retry { margin-top: 10px; color: var(--green); border-color: var(--green-dim); background: #04140a; }
+
+/* top-of-screen boss bar */
+#bossbar { position: fixed; top: calc(132px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(520px, calc(100vw - 24px)); z-index: 11; text-align: center; pointer-events: none; }
+#bossbar .bb-name { color: #ff4a4a; font-size: 11px; letter-spacing: 0.3em; margin-bottom: 4px; text-shadow: 0 0 8px #000; }
+#bossbar .bb-track { height: 8px; border: 1px solid #5a0f0f; background: rgba(20,2,2,0.8); }
+#bossbar .bb-fill { height: 100%; background: linear-gradient(90deg, #ff2a2a, #8a1f1f); transition: width 0.4s ease, background 1s; }
+#bossbar.aligned .bb-name { color: var(--green); }
+#bossbar.aligned .bb-fill { background: var(--green); }
+body.quake #gl { animation: quake 0.12s infinite; }
+@keyframes quake { 25% { transform: translate(2px,-1px); } 50% { transform: translate(-2px,1px); } 75% { transform: translate(1px,2px); } }
+#redwash { position: fixed; inset: 0; pointer-events: none; z-index: 4; background: radial-gradient(ellipse at center, transparent 40%, rgba(160,0,0,0.45)); opacity: 0; transition: opacity 1s; }
+body.crumbling #redwash { opacity: 1; animation: redpulse 1.4s ease-in-out infinite; }
+@keyframes redpulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { body.quake #gl { animation: none; } body.crumbling #redwash { animation: none; } }
+@media (max-width: 720px) { #bossbar { top: calc(160px + env(safe-area-inset-top, 0px)); } }

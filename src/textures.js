@@ -161,8 +161,28 @@ export class ScreenTexture {
     this.scroll = 0;
   }
 
+  setAlarm(on) { this.alarm = on; }
+
   draw(time) {
     const { g, w, h } = this;
+    if (this.alarm) {
+      // the screen screams: pulsing red with a command to the viewer
+      const pulse = 0.5 + 0.5 * Math.sin(time * 8);
+      g.fillStyle = `rgb(${Math.round(90 + pulse * 140)},0,0)`;
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = pulse > 0.5 ? '#ffffff' : '#ff9a9a';
+      g.textAlign = 'center';
+      g.font = 'bold 13px monospace';
+      g.fillText('FOCUS', w / 2, h / 2 - 22);
+      g.font = 'bold 9px monospace';
+      g.fillText('TOUCH THE', w / 2, h / 2);
+      g.fillText('TERMINAL', w / 2, h / 2 + 12);
+      g.textAlign = 'start';
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      for (let y = 0; y < h; y += 2) g.fillRect(0, y, w, 1);
+      this.texture.needsUpdate = true;
+      return;
+    }
     g.fillStyle = this.awake ? '#04140a' : '#0d0d0d';
     g.fillRect(0, 0, w, h);
     g.font = '6px monospace';

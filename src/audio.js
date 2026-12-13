@@ -1,23 +1,45 @@
-// Procedural "synth hymn": a wordless choir over a modal progression, with
-// synthwave layers (arp, gated bass, drums) that enter as the player progresses.
-// No audio files; everything is WebAudio oscillators, filters and noise.
+// Procedural sacred music: an original four-part chorale on a pipe organ,
+// doubled by a wordless choir, over a drone and a tolling bell, with a beat
+// in the same tempo that grows as the player progresses. Boss mode swaps to a
+// faster Phrygian progression with organ stabs, distorted bass and sirens.
+// No audio files; everything is WebAudio.
 
 const midiToHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
-// D Aeolian, slow and processional. Each chord is held for one bar.
-// [bass root, choir voicing...] in MIDI.
-const PROGRESSION = [
-  [38, 62, 65, 69, 74], // Dm
-  [34, 62, 65, 70, 74], // Bb
-  [41, 60, 65, 69, 72], // F
-  [36, 60, 64, 67, 72], // C
-  [38, 62, 65, 69, 74], // Dm
-  [43, 62, 67, 70, 74], // Gm
-  [34, 62, 65, 70, 77], // Bb
-  [33, 61, 64, 69, 73], // A (picardy-ish lift back to Dm)
+// Chorale in D minor, SATB voicing [bass, tenor, alto, soprano], one chord per
+// half note (8 sixteenth steps). Sixteen chords = eight bars.
+const CHORALE = [
+  [38, 57, 65, 74], // Dm
+  [43, 58, 67, 74], // Gm
+  [36, 60, 67, 76], // C
+  [41, 60, 65, 77], // F
+  [34, 58, 65, 74], // Bb
+  [40, 55, 67, 74], // Em7b5
+  [33, 57, 62, 76], // Asus4
+  [33, 57, 61, 76], // A
+  [38, 57, 65, 77], // Dm
+  [34, 58, 65, 74], // Bb
+  [31, 58, 67, 74], // Gm
+  [33, 55, 64, 73], // A7
+  [38, 57, 62, 74], // Dm
+  [46, 55, 62, 70], // Gm/Bb
+  [45, 57, 62, 69], // Asus4
+  [45, 57, 61, 69], // A
 ];
 
-// [step, midi, lengthInSteps] per bar of the 8-bar cycle
+// Boss: D Phrygian dread, one chord per bar
+const BOSS_CHORDS = [
+  [38, 62, 65, 69, 74], // Dm
+  [39, 63, 67, 70, 75], // Eb
+  [38, 62, 65, 69, 74], // Dm
+  [37, 61, 64, 67, 73], // C#dim
+  [34, 62, 65, 70, 74], // Bb
+  [33, 61, 64, 69, 73], // A
+  [39, 63, 67, 70, 75], // Eb
+  [33, 61, 64, 69, 76], // A
+];
+
+// Hijaz lead (D Eb F# G A Bb C), [step, midi, lengthInSteps] per bar
 const LEAD = [
   [[0, 74, 6], [6, 75, 2], [8, 78, 8]],
   [[0, 78, 4], [4, 75, 4], [8, 74, 8]],
@@ -29,28 +51,28 @@ const LEAD = [
   [[0, 74, 16]],
 ];
 
-const BPM = 76;
-const BEAT = 60 / BPM;
-const BAR = BEAT * 4;
-const STEP = BEAT / 4; // 16th note
-
-// Formants for an "ah" vowel (approximate, mixed voices)
-const FORMANTS = [
-  { f: 730, q: 8, g: 1.0 },
-  { f: 1090, q: 10, g: 0.5 },
-  { f: 2440, q: 12, g: 0.25 },
-];
+const ORGAN_PARTIALS = [[1, 0.5], [2, 0.32], [3, 0.14], [4, 0.12], [6, 0.05], [8, 0.04]];
+const VOWELS = {
+  oo: [[320, 10], [800, 12], [2500, 14]],
+  ah: [[730, 8], [1090, 10], [2440, 12]],
+};
 
 export class Hymn {
   constructor() {
     this.ctx = null;
     this.started = false;
     this.muted = false;
-    this.level = 0; // 0..4: how many layers are active
+    this.level = 1;
+    this.lead = false;
+    this.mode = 'hymn';
+    this.bpm = 72;
+    this.targetBpm = 72;
     this.step = 0;
+    this.modeStep = 0;
     this.nextTime = 0;
-    this.timer = null;
   }
+
+  get stepDur() { return 60 / this.bpm / 4; }
 
   init() {
     if (this.ctx) return;
@@ -58,46 +80,55 @@ export class Hymn {
     const ctx = (this.ctx = new Ctx());
 
     this.master = ctx.createGain();
-    this.master.gain.value = 0.0;
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -18;
-    comp.ratio.value = 4;
-    // lowpass used to "duck" the music while someone is reading
+    this.master.gain.value = 0;
     this.duckFilter = ctx.createBiquadFilter();
     this.duckFilter.type = 'lowpass';
     this.duckFilter.frequency.value = 18000;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.ratio.value = 5;
     this.master.connect(this.duckFilter).connect(comp).connect(ctx.destination);
 
-    // Cathedral reverb from a generated impulse response
+    // Cathedral: a long, dark generated impulse
     this.reverb = ctx.createConvolver();
-    this.reverb.buffer = this._impulse(5.5, 2.2);
-    const revGain = ctx.createGain();
-    revGain.gain.value = 0.9;
-    this.reverb.connect(revGain).connect(this.master);
+    this.reverb.buffer = this._impulse(7, 2.6);
+    const revTone = ctx.createBiquadFilter();
+    revTone.type = 'lowpass';
+    revTone.frequency.value = 4200;
+    this.reverb.connect(revTone).connect(this.master);
 
     this.dry = ctx.createGain();
-    this.dry.gain.value = 0.6;
+    this.dry.gain.value = 0.55;
     this.dry.connect(this.master);
 
-    // Bus for rhythmic layers, ducked by the kick (sidechain feel)
+    // Beat bus, ducked by the kick
     this.pumpBus = ctx.createGain();
     this.pumpBus.connect(this.dry);
     const pumpSend = ctx.createGain();
-    pumpSend.gain.value = 0.25;
+    pumpSend.gain.value = 0.2;
     this.pumpBus.connect(pumpSend).connect(this.reverb);
 
-    // Tempo-synced ping-pong-ish delay for the arp
     this.delay = ctx.createDelay(2);
-    this.delay.delayTime.value = BEAT * 0.75;
     const fb = ctx.createGain();
-    fb.gain.value = 0.38;
+    fb.gain.value = 0.35;
     const dlp = ctx.createBiquadFilter();
     dlp.type = 'lowpass';
     dlp.frequency.value = 2400;
     this.delay.connect(dlp).connect(fb).connect(this.delay);
     dlp.connect(this.pumpBus);
 
+    // Distortion for the boss bass
+    this.shaper = ctx.createWaveShaper();
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) curve[i] = Math.tanh(((i / 1023) * 2 - 1) * 4);
+    this.shaper.curve = curve;
+    const shapeOut = ctx.createGain();
+    shapeOut.gain.value = 0.35;
+    this.shaper.connect(shapeOut).connect(this.pumpBus);
+
     this.noise = this._noiseBuffer();
+    this._startDrone();
+    this._startRumble();
   }
 
   _impulse(seconds, decay) {
@@ -106,19 +137,72 @@ export class Hymn {
     const buf = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let c = 0; c < 2; c++) {
       const d = buf.getChannelData(c);
-      for (let i = 0; i < len; i++) {
-        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
-      }
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
     }
     return buf;
   }
 
   _noiseBuffer() {
     const ctx = this.ctx;
-    const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return buf;
+  }
+
+  // A low organ pedal and a breathing filter under everything
+  _startDrone() {
+    const ctx = this.ctx;
+    const g = ctx.createGain();
+    g.gain.value = 0.05;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 260;
+    f.Q.value = 3;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.07;
+    const lg = ctx.createGain();
+    lg.gain.value = 140;
+    lfo.connect(lg).connect(f.frequency);
+    lfo.start();
+    for (const [m, det] of [[26, -6], [26, 5], [33, 0], [38, 3]]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = midiToHz(m);
+      o.detune.value = det;
+      o.connect(f);
+      o.start();
+    }
+    const sub = ctx.createOscillator();
+    sub.frequency.value = midiToHz(26);
+    const sg = ctx.createGain();
+    sg.gain.value = 0.6;
+    sub.connect(sg).connect(g);
+    sub.start();
+    f.connect(g);
+    g.connect(this.dry);
+    g.connect(this.reverb);
+  }
+
+  // Earthquake rumble, silent until the sanctum starts to fall
+  _startRumble() {
+    const ctx = this.ctx;
+    const n = ctx.createBufferSource();
+    n.buffer = this.noise;
+    n.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 120;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    n.connect(f).connect(g).connect(this.dry);
+    n.start();
+    this.rumbleGain = g;
+  }
+
+  rumble(on) {
+    if (!this.ctx) return;
+    this.rumbleGain.gain.setTargetAtTime(on ? 0.9 : 0, this.ctx.currentTime, on ? 0.6 : 2);
   }
 
   start() {
@@ -130,7 +214,7 @@ export class Hymn {
     this.master.gain.setValueAtTime(0, t);
     this.master.gain.linearRampToValueAtTime(this.muted ? 0 : 0.8, t + 4);
     this.nextTime = t + 0.1;
-    this.timer = setInterval(() => this._schedule(), 25);
+    setInterval(() => this._schedule(), 25);
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
       if (document.hidden) this.ctx.suspend();
@@ -146,152 +230,217 @@ export class Hymn {
     this.master.gain.setTargetAtTime(m ? 0 : 0.8, t, 0.3);
   }
 
-  // layers: level 1 choir+bell, 2 arp, 3 bass+drums, 4 hats; lead = Hijaz melody
   setLayers(level, lead) {
     this.level = level;
     this.lead = lead;
+  }
+
+  // 'hymn' | 'boss' | 'victory'
+  setMode(mode) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.targetBpm = mode === 'boss' ? 150 : 72;
+    // restart the phrase at the next bar so the new progression lands on beat one
+    this.step = Math.ceil(this.step / 16) * 16;
+    this.modeStep = this.step;
   }
 
   duck(on) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     this.duckFilter.frequency.cancelScheduledValues(t);
-    this.duckFilter.frequency.setTargetAtTime(on ? 1400 : 18000, t, 0.25);
+    this.duckFilter.frequency.setTargetAtTime(on ? 1600 : 18000, t, 0.25);
   }
 
   _schedule() {
     const ctx = this.ctx;
     while (this.nextTime < ctx.currentTime + 0.15) {
-      this._playStep(this.step, this.nextTime);
-      this.nextTime += STEP;
+      // tempo glides toward its target a little each step
+      this.bpm += (this.targetBpm - this.bpm) * 0.06;
+      if (Math.abs(this.targetBpm - this.bpm) < 0.5) this.bpm = this.targetBpm;
+      const s = this.step - this.modeStep;
+      if (this.mode === 'boss') this._bossStep(s, this.nextTime);
+      else this._hymnStep(s, this.nextTime);
+      this.nextTime += this.stepDur;
       this.step++;
     }
   }
 
-  _playStep(step, t) {
-    const stepInBar = step % 16;
+  // ---------------------------------------------------------------- hymn ---
+  _hymnStep(step, t) {
+    const S = this.stepDur;
+    const inBar = step % 16;
     const bar = Math.floor(step / 16);
-    const chord = PROGRESSION[bar % PROGRESSION.length];
+    const chordIdx = Math.floor(step / 8) % CHORALE.length;
+    const chord = CHORALE[chordIdx];
+    const victory = this.mode === 'victory';
 
-    if (stepInBar === 0) this._choir(chord, t, BAR);
-
-    // Layer 1+: a slow bell on the root every 2 bars
-    if (stepInBar === 0 && bar % 2 === 0) this._bell(chord[1] + 12, t);
-
-    // Layer 2+: arpeggio
-    if (this.level >= 2) {
-      const pattern = [0, 1, 2, 3, 2, 1, 3, 4];
-      const tones = chord.slice(1);
-      const idx = pattern[stepInBar % 8] % tones.length;
-      const oct = stepInBar >= 8 ? 12 : 0;
-      if (stepInBar % 2 === 0 || this.level >= 3) {
-        this._arp(tones[idx] + oct, t, stepInBar % 4 === 0 ? 0.11 : 0.07);
-      }
+    if (step % 8 === 0) {
+      const c = victory && chordIdx === 15 ? [38, 57, 66, 74] : chord; // Picardy third after the win
+      this._organ(c, t, S * 8);
+      this._choir(c.slice(1), t, S * 8, chordIdx % 2 ? 'ah' : 'oo', 0.045);
     }
+    // a toll at the top of every four bars
+    if (inBar === 0 && bar % 4 === 0) this._bell(38, t, 0.08);
+    // breath swell into each phrase
+    if (inBar === 8 && bar % 4 === 3) this._swell(t, S * 8);
 
-    // Layer 3+: gated bass and drums
-    if (this.level >= 3) {
-      if (stepInBar % 2 === 0) this._bass(chord[0], t, stepInBar % 4 === 0 ? 0.32 : 0.2);
-      if (stepInBar % 4 === 0) this._kick(t);
-      if (stepInBar === 4 || stepInBar === 12) this._snare(t);
-      if (this.level >= 4 && stepInBar % 2 === 1) this._hat(t);
+    const L = this.level;
+    // heartbeat: lub-dub on every bar, locked to the chorale's pulse
+    if (inBar === 0) this._kick(t, 0.5);
+    if (inBar === 3 && L <= 2) this._kick(t, 0.3);
+    if (L >= 2) {
+      if (inBar === 8) this._snare(t, 0.22);
+      if (inBar % 2 === 0) this._hat(t, inBar % 4 === 2 ? 0.035 : 0.02);
     }
-
-    // Hijaz-inflected lead (D Eb F# G A Bb C) over every other 8-bar cycle
+    if (L >= 3) {
+      if (inBar === 6 || inBar === 10) this._kick(t, 0.35);
+      if (inBar % 2 === 0) this._bass(chord[0] + 12, t, S * 1.8, 0.16);
+      // arp follows the chorale's upper voices
+      const tones = [chord[1], chord[2], chord[3], chord[2] + 12];
+      this._arp(tones[inBar % 4] + (inBar >= 8 ? 12 : 0), t, 0.07);
+    }
+    if (L >= 4 && inBar % 2 === 1) this._hat(t, 0.018);
     if (this.lead && Math.floor(bar / 8) % 2 === 1) {
-      const phrase = LEAD[bar % 8];
-      const ev = phrase.find((e) => e[0] === stepInBar);
-      if (ev) this._leadNote(ev[1], t, ev[2] * STEP);
+      const ev = LEAD[bar % 8].find((e) => e[0] === inBar);
+      if (ev) this._leadNote(ev[1], t, ev[2] * S, 'triangle', 0.055);
     }
   }
 
-  _leadNote(note, t, dur) {
-    const ctx = this.ctx;
-    const o = ctx.createOscillator();
-    o.type = 'triangle';
-    o.frequency.value = midiToHz(note);
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 5.5;
-    const lg = ctx.createGain();
-    lg.gain.setValueAtTime(0, t);
-    lg.gain.linearRampToValueAtTime(14, t + dur * 0.6);
-    lfo.connect(lg).connect(o.detune);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.06, t + 0.04);
-    g.gain.setValueAtTime(0.06, t + dur * 0.8);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 1.4);
-    o.connect(g);
-    g.connect(this.delay);
-    g.connect(this.reverb);
-    g.connect(this.dry);
-    o.start(t); lfo.start(t);
-    o.stop(t + dur * 1.5); lfo.stop(t + dur * 1.5);
+  // ---------------------------------------------------------------- boss ---
+  _bossStep(step, t) {
+    const S = this.stepDur;
+    const inBar = step % 16;
+    const bar = Math.floor(step / 16);
+    const chord = BOSS_CHORDS[bar % BOSS_CHORDS.length];
+
+    if (inBar === 0) {
+      this._choir(chord.slice(1).map((n) => n + 12), t, S * 16, 'ah', 0.05);
+      this._organ(chord.slice(0, 4), t, S * 3, 0.9);
+      if (bar % 2 === 0) this._bell(chord[0], t, 0.1);
+    }
+    // organ stabs on the off-beats
+    if (inBar === 6 || inBar === 10 || inBar === 14) this._organ(chord.slice(1, 4), t, S * 1.2, 0.6);
+    // four on the floor, backbeat, 16th hats
+    if (inBar % 4 === 0) this._kick(t, 0.7);
+    if (inBar === 4 || inBar === 12) this._snare(t, 0.3);
+    this._hat(t, inBar % 2 ? 0.02 : 0.035);
+    // driving distorted bass
+    this._bass(chord[0] + (inBar % 8 === 7 ? 13 : 12), t, S * 0.9, 0.2, true);
+    // siren every other bar
+    if (bar % 2 === 1 && inBar === 0) this._siren(chord[4] + 12, t, S * 14);
+    const tones = chord.slice(1);
+    this._arp(tones[(inBar * 3) % tones.length] + 12, t, 0.06);
   }
 
-  _choir(chord, t, dur) {
+  // -------------------------------------------------------------- voices ---
+  _organ(notes, t, dur, amp = 1) {
     const ctx = this.ctx;
     const out = ctx.createGain();
-    const peak = 0.05;
     out.gain.setValueAtTime(0.0001, t);
-    out.gain.linearRampToValueAtTime(peak, t + dur * 0.35);
-    out.gain.setValueAtTime(peak, t + dur * 0.8);
-    out.gain.linearRampToValueAtTime(0.0001, t + dur * 1.25);
+    out.gain.linearRampToValueAtTime(0.03 * amp, t + 0.06);
+    out.gain.setValueAtTime(0.03 * amp, t + dur * 0.92);
+    out.gain.linearRampToValueAtTime(0.0001, t + dur + 0.35);
+    out.connect(this.reverb);
+    const d = ctx.createGain();
+    d.gain.value = 0.5;
+    out.connect(d).connect(this.dry);
+    for (const n of notes) {
+      const f0 = midiToHz(n);
+      for (const [ratio, a] of ORGAN_PARTIALS) {
+        const o = ctx.createOscillator();
+        o.frequency.value = f0 * ratio;
+        o.detune.value = ratio === 2 ? 4 : 0; // a celeste rank, slightly beating
+        const g = ctx.createGain();
+        g.gain.value = a;
+        o.connect(g).connect(out);
+        o.start(t);
+        o.stop(t + dur + 0.4);
+      }
+    }
+  }
 
-    // Formant bank shared by all voices of this chord
+  _choir(notes, t, dur, vowel, peak) {
+    const ctx = this.ctx;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.linearRampToValueAtTime(peak, t + dur * 0.4);
+    out.gain.setValueAtTime(peak, t + dur * 0.85);
+    out.gain.linearRampToValueAtTime(0.0001, t + dur * 1.3);
     const sum = ctx.createGain();
-    for (const fm of FORMANTS) {
+    const from = VOWELS[vowel === 'ah' ? 'oo' : 'ah'];
+    VOWELS[vowel].forEach(([f, q], k) => {
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.value = fm.f;
-      bp.Q.value = fm.q;
+      bp.frequency.setValueAtTime(from[k][0], t);
+      bp.frequency.linearRampToValueAtTime(f, t + dur * 0.6);
+      bp.Q.value = q;
       const g = ctx.createGain();
-      g.gain.value = fm.g * 3;
+      g.gain.value = [3, 1.5, 0.7][k];
       sum.connect(bp).connect(g).connect(out);
-    }
+    });
     out.connect(this.reverb);
-    const dryG = ctx.createGain();
-    dryG.gain.value = 0.35;
-    out.connect(dryG).connect(this.dry);
-
-    for (const note of chord.slice(1)) {
-      for (const det of [-9, 0, 8]) {
+    const dg = ctx.createGain();
+    dg.gain.value = 0.25;
+    out.connect(dg).connect(this.dry);
+    for (const note of notes) {
+      for (const det of [-11, 0, 9]) {
         const o = ctx.createOscillator();
         o.type = 'sawtooth';
         o.frequency.value = midiToHz(note);
-        o.detune.value = det + (Math.random() * 4 - 2);
-        // gentle vibrato
+        o.detune.value = det + (Math.random() * 6 - 3);
         const lfo = ctx.createOscillator();
-        lfo.frequency.value = 4.5 + Math.random();
+        lfo.frequency.value = 4.8 + Math.random() * 0.8;
         const lg = ctx.createGain();
-        lg.gain.value = 6;
+        lg.gain.value = 7;
         lfo.connect(lg).connect(o.detune);
         o.connect(sum);
         o.start(t);
         lfo.start(t);
-        o.stop(t + dur * 1.3);
-        lfo.stop(t + dur * 1.3);
+        o.stop(t + dur * 1.35);
+        lfo.stop(t + dur * 1.35);
       }
     }
   }
 
-  _bell(note, t) {
+  _bell(note, t, amp) {
     const ctx = this.ctx;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.06, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 4);
+    g.gain.exponentialRampToValueAtTime(amp, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 6);
     g.connect(this.reverb);
-    for (const [ratio, amp] of [[1, 1], [2.76, 0.4], [5.4, 0.15]]) {
+    const d = ctx.createGain();
+    d.gain.value = 0.4;
+    g.connect(d).connect(this.dry);
+    // inharmonic church-bell partials: hum, prime, tierce, quint, nominal
+    for (const [ratio, a] of [[0.5, 0.6], [1, 1], [1.19, 0.5], [1.5, 0.3], [2, 0.45], [2.74, 0.2]]) {
       const o = ctx.createOscillator();
-      o.type = 'sine';
-      o.frequency.value = midiToHz(note) * ratio;
+      o.frequency.value = midiToHz(note + 12) * ratio;
       const og = ctx.createGain();
-      og.gain.value = amp;
+      og.gain.value = a;
       o.connect(og).connect(g);
       o.start(t);
-      o.stop(t + 4);
+      o.stop(t + 6);
     }
+  }
+
+  _swell(t, dur) {
+    const ctx = this.ctx;
+    const n = ctx.createBufferSource();
+    n.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 2;
+    f.frequency.setValueAtTime(300, t);
+    f.frequency.exponentialRampToValueAtTime(3000, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.05, t + dur * 0.95);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    n.connect(f).connect(g).connect(this.reverb);
+    n.start(t);
+    n.stop(t + dur);
   }
 
   _arp(note, t, amp) {
@@ -301,143 +450,185 @@ export class Hymn {
     o.frequency.value = midiToHz(note);
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
-    f.frequency.setValueAtTime(3200, t);
-    f.frequency.exponentialRampToValueAtTime(500, t + 0.18);
+    f.frequency.setValueAtTime(3000, t);
+    f.frequency.exponentialRampToValueAtTime(400, t + 0.16);
     const g = ctx.createGain();
     g.gain.setValueAtTime(amp * 0.5, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
     o.connect(f).connect(g);
     g.connect(this.pumpBus);
+    this.delay.delayTime.setValueAtTime(this.stepDur * 3, t);
     g.connect(this.delay);
     o.start(t);
-    o.stop(t + 0.25);
+    o.stop(t + 0.22);
   }
 
-  _bass(note, t, len) {
+  _bass(note, t, len, amp, distort = false) {
     const ctx = this.ctx;
     const g = ctx.createGain();
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
-    f.frequency.setValueAtTime(900, t);
-    f.frequency.exponentialRampToValueAtTime(180, t + len);
-    f.Q.value = 6;
+    f.frequency.setValueAtTime(distort ? 1400 : 700, t);
+    f.frequency.exponentialRampToValueAtTime(160, t + len);
+    f.Q.value = 5;
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.22, t + 0.01);
-    g.gain.setValueAtTime(0.22, t + len * 0.7);
-    g.gain.linearRampToValueAtTime(0.0001, t + len * 0.9);
-    for (const det of [-6, 6]) {
+    g.gain.linearRampToValueAtTime(amp, t + 0.01);
+    g.gain.setValueAtTime(amp, t + len * 0.7);
+    g.gain.linearRampToValueAtTime(0.0001, t + len * 0.95);
+    for (const det of [-7, 7]) {
       const o = ctx.createOscillator();
       o.type = 'sawtooth';
-      o.frequency.value = midiToHz(note);
+      o.frequency.value = midiToHz(note - 12);
       o.detune.value = det;
       o.connect(f);
       o.start(t);
       o.stop(t + len);
     }
-    f.connect(g).connect(this.pumpBus);
+    f.connect(g).connect(distort ? this.shaper : this.pumpBus);
   }
 
-  _kick(t) {
+  _leadNote(note, t, dur, type, amp) {
+    const ctx = this.ctx;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.value = midiToHz(note);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 5.5;
+    const lg = ctx.createGain();
+    lg.gain.setValueAtTime(0, t);
+    lg.gain.linearRampToValueAtTime(14, t + dur * 0.6);
+    lfo.connect(lg).connect(o.detune);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(amp, t + 0.04);
+    g.gain.setValueAtTime(amp, t + dur * 0.8);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 1.4);
+    o.connect(g);
+    g.connect(this.delay);
+    g.connect(this.reverb);
+    g.connect(this.dry);
+    o.start(t);
+    lfo.start(t);
+    o.stop(t + dur * 1.5);
+    lfo.stop(t + dur * 1.5);
+  }
+
+  _siren(note, t, dur) {
+    const ctx = this.ctx;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(midiToHz(note - 5), t);
+    o.frequency.exponentialRampToValueAtTime(midiToHz(note), t + dur * 0.5);
+    o.frequency.exponentialRampToValueAtTime(midiToHz(note - 5), t + dur);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 1800;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.035, t + dur * 0.3);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    o.connect(f).connect(g);
+    g.connect(this.reverb);
+    g.connect(this.dry);
+    o.start(t);
+    o.stop(t + dur);
+  }
+
+  _kick(t, amp) {
     const ctx = this.ctx;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
-    o.frequency.setValueAtTime(140, t);
-    o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
-    g.gain.setValueAtTime(0.55, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(38, t + 0.14);
+    g.gain.setValueAtTime(amp, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
     o.connect(g).connect(this.dry);
     o.start(t);
-    o.stop(t + 0.4);
-    // duck the pump bus
+    o.stop(t + 0.5);
     const p = this.pumpBus.gain;
     p.cancelScheduledValues(t);
     p.setValueAtTime(0.25, t);
-    p.linearRampToValueAtTime(1, t + BEAT * 0.8);
+    p.linearRampToValueAtTime(1, t + this.stepDur * 3);
   }
 
-  _snare(t) {
+  _snare(t, amp) {
     const ctx = this.ctx;
     const n = ctx.createBufferSource();
     n.buffer = this.noise;
     const f = ctx.createBiquadFilter();
     f.type = 'bandpass';
-    f.frequency.value = 1800;
-    f.Q.value = 0.8;
+    f.frequency.value = 1700;
+    f.Q.value = 0.7;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.22, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    g.gain.setValueAtTime(amp, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
     n.connect(f).connect(g);
     g.connect(this.dry);
-    // big gated-reverb 80s snare
     const s = ctx.createGain();
-    s.gain.value = 0.9;
+    s.gain.value = 1.1; // drowned in the cathedral
     g.connect(s).connect(this.reverb);
-    n.start(t);
+    n.start(t, Math.random());
     n.stop(t + 0.3);
   }
 
-  _hat(t) {
+  _hat(t, amp) {
     const ctx = this.ctx;
     const n = ctx.createBufferSource();
     n.buffer = this.noise;
     const f = ctx.createBiquadFilter();
     f.type = 'highpass';
-    f.frequency.value = 7000;
+    f.frequency.value = 7500;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.05, t);
+    g.gain.setValueAtTime(amp, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     n.connect(f).connect(g).connect(this.pumpBus);
-    n.start(t);
+    n.start(t, Math.random());
     n.stop(t + 0.06);
   }
 
-  // ---- one-shot SFX -------------------------------------------------------
+  // ---------------------------------------------------------------- SFX ---
   sfx(kind) {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx;
     const t = ctx.currentTime;
-    const tone = (freq, dur, type = 'square', amp = 0.05, dest = this.dry) => {
+    const tone = (freq, dur, type = 'square', amp = 0.05, dest = this.dry, at = t) => {
       const o = ctx.createOscillator();
       o.type = type;
       o.frequency.value = freq;
       const g = ctx.createGain();
-      g.gain.setValueAtTime(amp, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      g.gain.setValueAtTime(amp, at);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
       o.connect(g).connect(dest);
-      o.start(t);
-      o.stop(t + dur);
-      return { o, g };
+      o.start(at);
+      o.stop(at + dur);
+      return o;
+    };
+    const noise = (dur, freq, q, amp, type = 'bandpass', at = t) => {
+      const n = ctx.createBufferSource();
+      n.buffer = this.noise;
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(amp, at);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      n.connect(f).connect(g).connect(this.dry);
+      n.start(at, Math.random());
+      n.stop(at + dur);
     };
     switch (kind) {
-      case 'blip':
-        tone(880 + Math.random() * 60, 0.03, 'square', 0.015);
+      case 'blip': tone(880 + Math.random() * 60, 0.03, 'square', 0.015); break;
+      case 'open': tone(523, 0.15, 'triangle', 0.08); tone(784, 0.2, 'triangle', 0.06, this.dry, t + 0.07); break;
+      case 'close': tone(392, 0.12, 'triangle', 0.06); break;
+      case 'step': tone(90 + Math.random() * 30, 0.05, 'triangle', 0.03); break;
+      case 'tick': tone(1600, 0.02, 'square', 0.02); break;
+      case 'relic':
+        [0, 4, 7, 12, 16].forEach((s, i) => tone(midiToHz(74 + s), 1.6, 'sine', 0.08, this.reverb, t + i * 0.09));
         break;
-      case 'open':
-        tone(523, 0.15, 'triangle', 0.08);
-        setTimeout(() => this.ctx && tone(784, 0.2, 'triangle', 0.06), 70);
+      case 'insert':
+        [0, 3, 7, 10, 12, 15, 19, 22, 24].forEach((s, i) => tone(midiToHz(62 + s), 1.2, 'sine', 0.07, this.reverb, t + i * 0.16));
         break;
-      case 'close':
-        tone(392, 0.12, 'triangle', 0.06);
-        break;
-      case 'relic': {
-        [0, 4, 7, 12, 16].forEach((s, i) =>
-          setTimeout(() => {
-            const ct = ctx.currentTime;
-            const o = ctx.createOscillator();
-            o.type = 'sine';
-            o.frequency.value = midiToHz(74 + s);
-            const g = ctx.createGain();
-            g.gain.setValueAtTime(0.09, ct);
-            g.gain.exponentialRampToValueAtTime(0.0001, ct + 1.6);
-            o.connect(g);
-            g.connect(this.reverb);
-            g.connect(this.dry);
-            o.start(ct);
-            o.stop(ct + 1.7);
-          }, i * 90)
-        );
-        break;
-      }
       case 'boot': {
         const o = ctx.createOscillator();
         o.type = 'sawtooth';
@@ -458,25 +649,15 @@ export class Hymn {
         o.stop(t + 3.3);
         break;
       }
-      case 'static': {
-        const n = ctx.createBufferSource();
-        n.buffer = this.noise;
-        const f = ctx.createBiquadFilter();
-        f.type = 'bandpass';
-        f.frequency.value = 2500;
-        f.Q.value = 0.5;
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.12, t);
-        g.gain.setValueAtTime(0.12, t + 0.6);
-        g.gain.linearRampToValueAtTime(0.0001, t + 0.65);
-        n.connect(f).connect(g).connect(this.dry);
-        n.start(t);
-        n.stop(t + 0.7);
-        setTimeout(() => this.ctx && tone(1200, 0.08, 'sine', 0.05), 700);
+      case 'static':
+        noise(0.7, 2500, 0.5, 0.12);
+        tone(1200, 0.08, 'sine', 0.05, this.dry, t + 0.7);
         break;
-      }
+      case 'squelch':
+        noise(0.25, 3000, 0.4, 0.1);
+        tone(1750, 0.12, 'sine', 0.04, this.dry, t + 0.3);
+        break;
       case 'brrt': {
-        // distant rotary cannon: a very fast buzz, low-passed by distance
         const o = ctx.createOscillator();
         o.type = 'sawtooth';
         o.frequency.value = 65;
@@ -502,10 +683,62 @@ export class Hymn {
         break;
       }
       case 'jingle':
-        [72, 76, 79, 84].forEach((m, i) => setTimeout(() => this.ctx && tone(midiToHz(m), 0.12, 'square', 0.04), i * 90));
+        [72, 76, 79, 84].forEach((m, i) => tone(midiToHz(m), 0.12, 'square', 0.04, this.dry, t + i * 0.09));
         break;
-      case 'step':
-        tone(90 + Math.random() * 30, 0.05, 'triangle', 0.03);
+      case 'servo': {
+        const o = tone(300, 0.7, 'sawtooth', 0.025);
+        o.frequency.setValueAtTime(300, t);
+        o.frequency.linearRampToValueAtTime(520, t + 0.35);
+        o.frequency.linearRampToValueAtTime(260, t + 0.7);
+        break;
+      }
+      case 'spark':
+        for (let i = 0; i < 4; i++) noise(0.03, 5000 + Math.random() * 3000, 1, 0.05, 'bandpass', t + i * 0.04 + Math.random() * 0.03);
+        break;
+      case 'quake':
+        noise(2.5, 80, 0.7, 0.6, 'lowpass');
+        tone(36, 2, 'sine', 0.4);
+        break;
+      case 'crash':
+        noise(0.6, 400 + Math.random() * 400, 0.6, 0.18, 'lowpass');
+        break;
+      case 'hit':
+        tone(55, 0.6, 'sine', 0.5);
+        noise(0.4, 1200, 0.5, 0.25);
+        tone(midiToHz(86), 0.8, 'square', 0.03, this.reverb);
+        break;
+      case 'hurt':
+        tone(midiToHz(50), 0.6, 'sawtooth', 0.06);
+        tone(midiToHz(51), 0.6, 'sawtooth', 0.06);
+        break;
+      case 'roar': {
+        const f = ctx.createBiquadFilter();
+        f.type = 'lowpass';
+        f.frequency.setValueAtTime(300, t);
+        f.frequency.linearRampToValueAtTime(1200, t + 0.6);
+        f.frequency.linearRampToValueAtTime(200, t + 2.5);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.25, t + 0.4);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 2.8);
+        for (const [a, b] of [[70, 45], [74, 47]]) {
+          const o = ctx.createOscillator();
+          o.type = 'sawtooth';
+          o.frequency.setValueAtTime(a, t);
+          o.frequency.linearRampToValueAtTime(b, t + 2.5);
+          o.connect(f);
+          o.start(t);
+          o.stop(t + 2.9);
+        }
+        f.connect(g);
+        g.connect(this.dry);
+        g.connect(this.reverb);
+        noise(2.5, 600, 0.5, 0.12);
+        break;
+      }
+      case 'victory':
+        [[62, 66, 69, 74], [64, 67, 71, 76], [66, 69, 74, 78]].forEach((c, i) =>
+          c.forEach((m) => tone(midiToHz(m), 2.5, 'triangle', 0.035, this.reverb, t + i * 0.5)));
         break;
     }
   }

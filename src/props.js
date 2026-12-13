@@ -1,0 +1,400 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { lambert, basic } from './ps1.js';
+import { rng } from './textures.js';
+
+const WIRE_COLORS = ['#b8322a', '#d9a400', '#2f62c9', '#2a9a52', '#d8701e', '#dcdcdc', '#141414', '#7d3aa0'];
+
+// ---------------------------------------------------------------------------
+// Cables: everything here is wired to something. All tubes are merged into one
+// vertex-coloured mesh, so seventy cables cost a single draw call.
+// ---------------------------------------------------------------------------
+export function buildWires(scene, { shrine, pillars, relics, armBase }) {
+  const rand = rng(1337);
+  const geos = [];
+  const pick = () => WIRE_COLORS[Math.floor(rand() * WIRE_COLORS.length)];
+  const cable = (pts, radius = 0.022, color = pick(), segs = 28) => {
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const geo = new THREE.TubeGeometry(curve, segs, radius, 4, false);
+    const c = new THREE.Color(color);
+    const n = geo.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const shade = 0.85 + rand() * 0.15;
+      col[i * 3] = c.r * shade;
+      col[i * 3 + 1] = c.g * shade;
+      col[i * 3 + 2] = c.b * shade;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geos.push(geo);
+  };
+  const ground = (a, b, wiggle = 0.6, n = 6) => {
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const u = i / n;
+      const p = a.clone().lerp(b, u);
+      if (i > 0 && i < n) {
+        p.x += (rand() - 0.5) * wiggle;
+        p.z += (rand() - 0.5) * wiggle;
+      }
+      p.y = 0.025 + rand() * 0.02;
+      pts.push(p);
+    }
+    return pts;
+  };
+  const sag = (a, b, depth) => {
+    const pts = [];
+    for (let i = 0; i <= 8; i++) {
+      const u = i / 8;
+      const p = a.clone().lerp(b, u);
+      p.y -= Math.sin(u * Math.PI) * depth;
+      pts.push(p);
+    }
+    return pts;
+  };
+
+  // from the shrine to every pillar, a bundle of two or three
+  pillars.forEach((pl) => {
+    const end = pl.group.position.clone();
+    const k = 2 + Math.floor(rand() * 2);
+    for (let j = 0; j < k; j++) {
+      const start = new THREE.Vector3(shrine.x + (rand() - 0.5) * 1.4, 0, shrine.z - 0.4 + (rand() - 0.5) * 0.8);
+      const e = end.clone().add(new THREE.Vector3((rand() - 0.5) * 0.6, 0, (rand() - 0.5) * 0.6));
+      cable(ground(start, e, 0.8), 0.018 + rand() * 0.012);
+    }
+  });
+  // to every relic, one long lonely run
+  relics.forEach((r) => {
+    const start = new THREE.Vector3(shrine.x + (rand() - 0.5), 0, shrine.z + 0.3);
+    cable(ground(start, r.group.position.clone(), 1.6, 9), 0.016);
+  });
+  // to the arm, a fat harness
+  for (let j = 0; j < 5; j++) {
+    const start = new THREE.Vector3(shrine.x + 0.4 + rand() * 0.3, 0, shrine.z + 0.2 + rand() * 0.3);
+    cable(ground(start, armBase.clone().add(new THREE.Vector3((rand() - 0.5) * 0.2, 0, (rand() - 0.5) * 0.2)), 0.3, 5), 0.02 + rand() * 0.015, WIRE_COLORS[j]);
+  }
+  // sagging between neighbouring pillars
+  for (let i = 0; i < pillars.length - 1; i++) {
+    const a = pillars[i].group.position.clone().setY(1.6 + rand() * 0.6);
+    const b = pillars[i + 1].group.position.clone().setY(1.6 + rand() * 0.6);
+    cable(sag(a, b, 0.5 + rand() * 0.5), 0.02);
+    if (rand() < 0.5) cable(sag(a.clone().setY(a.y + 0.3), b.clone().setY(b.y + 0.2), 0.8), 0.016);
+  }
+  // hanging down out of the dark onto the shrine and the pillars
+  const drops = [
+    shrine.clone().setY(2.4), shrine.clone().add(new THREE.Vector3(0.5, 2.3, 0.1)),
+    ...pillars.filter((_, i) => i % 3 === 1).map((p) => p.group.position.clone().setY(1.2 + p.height)),
+  ];
+  drops.forEach((end) => {
+    const top = end.clone().add(new THREE.Vector3((rand() - 0.5) * 3, 14, (rand() - 0.5) * 3));
+    const mid = end.clone().lerp(top, 0.4).add(new THREE.Vector3((rand() - 0.5) * 1.2, 0, (rand() - 0.5) * 1.2));
+    cable([top, mid, end], 0.025);
+  });
+  // loose ends dangling in mid-air
+  for (let i = 0; i < 9; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = 3 + rand() * 6;
+    const x = Math.sin(a) * r;
+    const z = -1.5 + Math.cos(a) * r;
+    const endY = 1.2 + rand() * 2.5;
+    if (Math.hypot(x - 2.6, z - 3.7) < 3.5) continue; // not in the viewer's face
+    cable([
+      new THREE.Vector3(x + (rand() - 0.5) * 2, 14, z + (rand() - 0.5) * 2),
+      new THREE.Vector3(x + (rand() - 0.5) * 0.6, endY + 3, z + (rand() - 0.5) * 0.6),
+      new THREE.Vector3(x, endY, z),
+    ], 0.018);
+  }
+  // tangles around the shrine's feet
+  for (let i = 0; i < 8; i++) {
+    const c = new THREE.Vector3(shrine.x + (rand() - 0.5) * 2.4, 0, shrine.z - 0.4 + (rand() - 0.5) * 1.2);
+    const pts = [];
+    for (let k = 0; k < 7; k++) {
+      const a = k * 1.1 + rand();
+      pts.push(new THREE.Vector3(c.x + Math.cos(a) * (0.2 + rand() * 0.35), 0.03 + rand() * 0.06, c.z + Math.sin(a) * (0.2 + rand() * 0.35)));
+    }
+    cable(pts, 0.016);
+  }
+
+  const merged = mergeGeometries(geos, false);
+  const mesh = new THREE.Mesh(merged, lambert({ vertexColors: true }));
+  scene.add(mesh);
+  return mesh;
+}
+
+// ---------------------------------------------------------------------------
+// The arm: a scaled-up SO-101 holding a red-hot soldering iron over the
+// figure's hood. Every so often it notices you.
+// ---------------------------------------------------------------------------
+export function buildScaryArm(scene, { base, target }) {
+  const printed = lambert({ color: 0x8a8a8e, emissive: 0x1a1a1a });
+  const servo = lambert({ color: 0x1c1c1c, emissive: 0x0a0a0a });
+  const steel = lambert({ color: 0x8a8a8a, emissive: 0x202020 });
+  const eyeMat = basic({ color: 0xff2222 });
+  const tipMat = basic({ color: 0xff6a1a });
+  const L1 = 1.05, L2 = 0.95, LW = 0.22;
+
+  const root = new THREE.Group();
+  root.position.copy(base);
+  scene.add(root);
+
+  const clamp = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.12, 8), servo);
+  clamp.position.y = 0.06;
+  root.add(clamp);
+  const yaw = new THREE.Group();
+  yaw.position.y = 0.12;
+  root.add(yaw);
+  const turret = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.22), printed);
+  turret.position.y = 0.1;
+  yaw.add(turret);
+
+  const mkLink = (len, w) => {
+    const g = new THREE.Group();
+    const link = new THREE.Mesh(new THREE.BoxGeometry(w, len, w * 0.8), printed);
+    link.position.y = len / 2;
+    const s = new THREE.Mesh(new THREE.BoxGeometry(w * 1.25, 0.16, w * 1.05), servo);
+    g.add(link, s);
+    // exposed wires along each link
+    for (const [dx, col] of [[w * 0.55, 0xb8322a], [w * 0.62, 0x2f62c9], [-w * 0.58, 0xd9a400]]) {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(dx, 0.05, 0.02), new THREE.Vector3(dx * 1.4, len * 0.5, 0.05), new THREE.Vector3(dx, len - 0.05, 0.02),
+      ]);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 8, 0.012, 3), lambert({ color: col })));
+    }
+    return g;
+  };
+  const shoulder = mkLink(L1, 0.13);
+  shoulder.position.y = 0.22;
+  yaw.add(shoulder);
+  const elbow = mkLink(L2, 0.11);
+  elbow.position.y = L1;
+  shoulder.add(elbow);
+  const wrist = mkLink(LW, 0.1);
+  wrist.position.y = L2;
+  elbow.add(wrist);
+
+  // head: camera eye, gripper jaws, and the iron
+  const head = new THREE.Group();
+  head.position.y = LW;
+  wrist.add(head);
+  const cam = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.06), servo);
+  cam.position.set(0.07, 0.02, 0);
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 4), eyeMat);
+  eye.position.set(0.11, 0.02, 0);
+  const jawA = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.05), printed);
+  const jawB = jawA.clone();
+  jawA.position.set(-0.035, 0.08, 0);
+  jawB.position.set(0.035, 0.08, 0);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.16, 6), lambert({ color: 0x2a6fd6 }));
+  grip.position.y = 0.12;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.22, 5), steel);
+  shaft.position.y = 0.31;
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.05, 5), tipMat);
+  tip.position.y = 0.445;
+  head.add(cam, eye, jawA, jawB, grip, shaft, tip);
+
+  const eyeLight = new THREE.PointLight(0xff2020, 0.6, 2.2, 2);
+  eyeLight.position.set(0.14, 0.02, 0);
+  head.add(eyeLight);
+  eyeLight.layers.enableAll();
+
+  // sparks off the tip
+  const NS = 40;
+  const sp = new Float32Array(NS * 3);
+  const vel = new Float32Array(NS * 3);
+  const life = new Float32Array(NS);
+  const sparkGeo = new THREE.BufferGeometry();
+  sparkGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: 0xffb040, size: 2, sizeAttenuation: false }));
+  sparks.frustumCulled = false;
+  scene.add(sparks);
+
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 2.2, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = 1.1;
+  root.add(hit);
+  const parts = [];
+  root.traverse((o) => o.isMesh && parts.push(o));
+  parts.forEach((m) => (m.userData = { kind: 'arm', id: 'arm' }));
+
+  // 2-link IK in the arm's vertical plane; angles measured from +y toward +x
+  const solve = (tx, ty, toolAngle) => {
+    const D = Math.min(Math.hypot(tx, ty), L1 + L2 - 0.02);
+    const phi = Math.atan2(tx, ty);
+    const a1 = Math.acos(THREE.MathUtils.clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1));
+    const inner = Math.acos(THREE.MathUtils.clamp((L1 * L1 + L2 * L2 - D * D) / (2 * L1 * L2), -1, 1));
+    const t1 = phi - a1; // elbow up
+    const t2 = Math.PI - inner;
+    shoulder.rotation.z = -t1;
+    elbow.rotation.z = -t2;
+    wrist.rotation.z = -(toolAngle - t1 - t2);
+  };
+
+  const tipWorld = new THREE.Vector3();
+  const state = { yaw: 0, tx: 0.6, ty: 1.2, tool: 2.5, notice: 0, nextNotice: 6, lastSpark: 0 };
+  const toTarget = target.clone().sub(base);
+  const homeYaw = Math.atan2(-toTarget.z, toTarget.x);
+  const reach = Math.hypot(toTarget.x, toTarget.z);
+
+  return {
+    parts,
+    root,
+    // camera: THREE.Camera, sfx: (kind) => void
+    update(t, dt, camera, sfx, calm) {
+      // decide when to look at the viewer
+      if (!calm && t > state.nextNotice && state.notice === 0) {
+        state.notice = 0.0001;
+        sfx?.('servo');
+      }
+      // wrist hovers up and behind the hood so the tool (0.67 long at 2.55 rad) touches its crown
+      let goalYaw = homeYaw, gx = reach - 0.37, gy = target.y + 0.56, gTool = 2.55;
+      if (state.notice > 0) {
+        state.notice += dt;
+        const camRel = camera.position.clone().sub(base);
+        goalYaw = Math.atan2(-camRel.z, camRel.x);
+        gx = 0.75;
+        gy = 1.55;
+        gTool = Math.PI / 2 - 0.15; // point at you
+        if (state.notice > 2.6) {
+          state.notice = 0;
+          state.nextNotice = t + 7 + Math.random() * 6;
+          sfx?.('servo');
+        }
+      }
+      // twitchy servo jitter
+      const jit = Math.sin(t * 31) * Math.sin(t * 7.3) * 0.012;
+      const k = 1 - Math.exp(-dt * (state.notice > 0 ? 3.5 : 2));
+      let dy = goalYaw - state.yaw;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      state.yaw += dy * k;
+      state.tx += (gx + Math.sin(t * 1.7) * 0.04 - state.tx) * k;
+      state.ty += (gy + Math.sin(t * 2.3) * 0.03 - state.ty) * k;
+      state.tool += (gTool - state.tool) * k;
+      yaw.rotation.y = state.yaw + jit;
+      solve(state.tx, state.ty - 0.34, state.tool + jit * 3);
+      const snap = state.notice > 0 ? Math.abs(Math.sin(t * 14)) : 0.2;
+      jawA.position.x = -0.035 - snap * 0.02;
+      jawB.position.x = 0.035 + snap * 0.02;
+      eyeMat.color.setHex(state.notice > 0 && Math.sin(t * 30) > -0.6 ? 0xff4040 : 0x991111);
+      eyeLight.intensity = state.notice > 0 ? 1.4 : 0.5;
+      tipMat.color.setHSL(0.05, 1, 0.5 + Math.sin(t * 9) * 0.08);
+
+      // sparks while it works on the hood
+      tip.getWorldPosition(tipWorld);
+      const working = state.notice === 0 && !calm;
+      const p = sparkGeo.attributes.position;
+      for (let i = 0; i < NS; i++) {
+        if (life[i] <= 0) {
+          if (working && Math.random() < 0.05) {
+            life[i] = 0.3 + Math.random() * 0.4;
+            sp[i * 3] = tipWorld.x; sp[i * 3 + 1] = tipWorld.y; sp[i * 3 + 2] = tipWorld.z;
+            vel[i * 3] = (Math.random() - 0.5) * 1.6;
+            vel[i * 3 + 1] = Math.random() * 1.2;
+            vel[i * 3 + 2] = (Math.random() - 0.5) * 1.6;
+          } else {
+            sp[i * 3 + 1] = -10;
+          }
+          continue;
+        }
+        life[i] -= dt;
+        vel[i * 3 + 1] -= 4 * dt;
+        sp[i * 3] += vel[i * 3] * dt;
+        sp[i * 3 + 1] += vel[i * 3 + 1] * dt;
+        sp[i * 3 + 2] += vel[i * 3 + 2] * dt;
+      }
+      p.needsUpdate = true;
+      if (working && t - state.lastSpark > 2.2 + Math.random() * 3) {
+        state.lastSpark = t;
+        sfx?.('spark');
+      }
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The socket: a circular hollow on top of the shrine with nine slots
+// ---------------------------------------------------------------------------
+export function buildSocket(scene, pos, count) {
+  const g = new THREE.Group();
+  g.position.copy(pos);
+  scene.add(g);
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.46, 0.16, 18), lambert({ color: 0xcfcac0 }));
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.27, 18), basic({ color: 0x000000 }));
+  hole.rotation.x = -Math.PI / 2;
+  hole.position.y = 0.082;
+  const glowMat = basic({ color: 0x39ff8a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const glow = new THREE.Mesh(new THREE.RingGeometry(0.27, 0.36, 24), glowMat);
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.y = 0.085;
+  const coreMat = basic({ color: 0xff2020, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const core = new THREE.Mesh(new THREE.CircleGeometry(0.27, 18), coreMat);
+  core.rotation.x = -Math.PI / 2;
+  core.position.y = 0.086;
+  g.add(ring, hole, glow, core);
+  const gems = [];
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 0), basic({ color: 0x241010 }));
+    m.position.set(Math.cos(a) * 0.36, 0.1, Math.sin(a) * 0.36);
+    g.add(m);
+    gems.push(m);
+  }
+  const parts = [ring, hole, glow, ...gems];
+  parts.forEach((m) => (m.userData = { kind: 'socket', id: 'socket' }));
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.6, 8), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = 0.2;
+  hit.userData = { kind: 'socket', id: 'socket' };
+  g.add(hit);
+  parts.push(hit);
+
+  let found = 0, ready = false, filled = false, flying = [];
+  return {
+    parts,
+    position: pos,
+    set(n, isReady, isFilled) {
+      found = n;
+      ready = isReady;
+      filled = isFilled;
+      gems.forEach((m, i) => m.material.color.setHex(i < n ? 0x39ff8a : 0x241010));
+    },
+    // relic lights spiral in from their resting places
+    insert(froms, onDone) {
+      const mat = basic({ color: 0x9effc4, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      flying = froms.map((f, i) => {
+        const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), mat);
+        m.position.copy(f);
+        scene.add(m);
+        return { m, from: f.clone(), delay: i * 0.25, t: 0 };
+      });
+      this._done = onDone;
+    },
+    update(t, dt) {
+      gems.forEach((m, i) => {
+        m.rotation.y = t * 2 + i;
+        m.position.y = 0.1 + (i < found ? Math.sin(t * 3 + i) * 0.01 : 0);
+      });
+      glowMat.opacity = ready && !filled ? 0.35 + Math.sin(t * 4) * 0.3 : 0;
+      coreMat.opacity = filled ? 0.5 + Math.sin(t * 10) * 0.3 : 0;
+      if (flying.length) {
+        let all = true;
+        const end = pos.clone().setY(pos.y + 0.12);
+        for (const f of flying) {
+          f.t += dt;
+          const u = THREE.MathUtils.clamp((f.t - f.delay) / 2.2, 0, 1);
+          if (u < 1) all = false;
+          const e = u * u * (3 - 2 * u);
+          const mid = f.from.clone().lerp(end, 0.5).setY(Math.max(f.from.y, end.y) + 3.5);
+          // quadratic bezier from relic, up into the dark, down into the hollow
+          const a = f.from.clone().lerp(mid, e);
+          const b = mid.clone().lerp(end, e);
+          f.m.position.copy(a.lerp(b, e));
+          f.m.rotation.y = t * 6;
+          f.m.visible = u < 1;
+        }
+        if (all) {
+          flying.forEach((f) => scene.remove(f.m));
+          flying = [];
+          this._done?.();
+        }
+      }
+    },
+  };
+}

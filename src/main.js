@@ -5,7 +5,9 @@ import { buildWorld, ARC_CENTER } from './world.js';
 import { CameraRig, poseFacing } from './camera.js';
 import { Hymn } from './audio.js';
 import { Terminal } from './terminal.js';
-import { OWNER, PROJECTS, RELICS, INTRO, LORE, HINTS, FINALE } from './content.js';
+import { OWNER, PROJECTS, RELICS, INTRO, LORE, HINTS, FINALE, BOSS } from './content.js';
+import { buildBoss, buildCollapse } from './boss.js';
+import { Fight } from './fight.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -23,7 +25,9 @@ const state = {
   metFigure: false,
   lore: 0,
   muted: false,
+  bossBeaten: false,
 };
+let inBoss = false; // never saved: a reload mid-fight returns to the filled-socket moment
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
@@ -35,6 +39,7 @@ function load() {
     state.metFigure = !!s.metFigure;
     state.lore = s.lore || 0;
     state.muted = !!s.muted;
+    state.bossBeaten = !!s.bossBeaten;
     return state.read.size + state.relics.size > 0 || state.metFigure;
   } catch { return false; }
 }
@@ -42,7 +47,7 @@ function save() {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       read: [...state.read], relics: [...state.relics], awake: state.awake, secret: state.secret,
-      metFigure: state.metFigure, lore: state.lore, muted: state.muted,
+      metFigure: state.metFigure, lore: state.lore, muted: state.muted, bossBeaten: state.bossBeaten,
     }));
   } catch { /* private mode: progress just won't persist */ }
 }
@@ -105,7 +110,9 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 60);
 const world = buildWorld(scene);
 const rig = new CameraRig(camera, canvas);
-if (import.meta.env.DEV || location.hash === "#debug") window.__dm = { scene, camera, world, rig, hymn: null };
+const boss = buildBoss(scene);
+const collapse = buildCollapse(scene, { pillars: world.pillars, fog: scene.fog, keyLight: world.keyLight, sfx: (k) => hymn.sfx(k) });
+if (import.meta.env.DEV || location.hash === "#debug") window.__dm = { THREE, scene, camera, world, rig, hymn: null };
 const hymn = new Hymn();
 hymn.muted = state.muted;
 if (window.__dm) window.__dm.hymn = hymn;
@@ -132,6 +139,7 @@ for (const p of world.pillars) if (state.read.has(p.id)) p.setRead();
 for (const r of world.relics) if (state.relics.has(r.id)) r.take(0);
 if (state.awake) { world.wake(); world.screen.setAwake(awakeLines()); }
 if (state.secret) world.revealSecret();
+if (state.bossBeaten) boss.restAligned();
 
 // ---------------------------------------------------------------------------
 // HUD
@@ -142,15 +150,19 @@ function updateHUD() {
   $('relicCount').textContent = `${state.relics.size}/${RELICS.length}`;
   $('inscr').parentElement.classList.toggle('done', n === PROJECTS.length);
   $('relicCount').parentElement.classList.toggle('done', state.relics.size === RELICS.length);
-  $('objTitle').textContent = state.awake
-    ? (state.relics.size === RELICS.length ? 'SANCTUM COMPLETE' : 'FIND THE RELICS')
+  const allR = state.relics.size === RELICS.length;
+  $('objTitle').textContent = inBoss ? 'DEFEAT ADHD'
+    : state.bossBeaten ? 'SANCTUM COMPLETE'
+    : allR ? 'FILL THE HOLLOW'
+    : state.awake ? 'FIND THE RELICS'
     : 'WAKE THE MACHINE';
+  world.socket.set(state.relics.size, allR && !state.bossBeaten && !inBoss, inBoss);
   $('muteBtn').classList.toggle('off', state.muted);
   const level = 1
     + (n > 0 || state.relics.size > 0 ? 1 : 0)
     + (n >= 4 || state.relics.size >= 3 ? 1 : 0)
     + (state.awake ? 1 : 0);
-  hymn.setLayers(level, state.relics.size >= 5);
+  hymn.setLayers(level, state.relics.size >= 5 || state.bossBeaten);
   labels.forEach((l) => l.el.classList.toggle('read', state.read.has(l.pillar.id)));
 }
 
@@ -362,6 +374,7 @@ $('homeBtn').onclick = () => { closePanel(); dialogue.open && dialogue.close(); 
 // ---------------------------------------------------------------------------
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
+raycaster.layers.enableAll();
 function pick(clientX, clientY) {
   ndc.set((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
@@ -410,6 +423,11 @@ function focusShrine() {
   station = 0;
   rig.pose({ target: world.shrineFocus.clone(), yaw: 0.3, pitch: 0.05, dist: 2.3 });
   setTimeout(() => {
+    if (inBoss) {
+      if (!fight.active) fight.start();
+      else terminal.el.hidden = false;
+      return;
+    }
     if (state.awake && !terminal.booted) terminal.boot();
     else terminal.open();
   }, 450);
@@ -430,6 +448,7 @@ async function takeRelic(id) {
     if (id === 'flight') setTimeout(() => hymn.sfx('brrt'), 400);
     if (id === 'radio') setTimeout(() => hymn.sfx('static'), 300);
     if (id === 'controller') setTimeout(() => hymn.sfx('jingle'), 500);
+    if (id === 'baofeng') setTimeout(() => hymn.sfx('squelch'), 300);
     toast(`RELIC FOUND · ${relic.data.interest.toUpperCase()} · ${state.relics.size}/${RELICS.length}`);
   }
   await dialogue.show([relic.data.text], relic.data.name.toUpperCase());
@@ -448,6 +467,8 @@ function interact(data) {
     }
     case 'shrine': return focusShrine();
     case 'relic': return takeRelic(data.id);
+    case 'socket': return onSocket();
+    case 'arm': return talkToArm();
   }
 }
 
@@ -507,11 +528,9 @@ async function maybeWake() {
 }
 
 async function allRelics() {
-  if (!state.awake) {
-    toast('ALL RELICS FOUND · NOW WAKE THE MACHINE', 4000);
-    return;
-  }
-  if (!state.secret) revealSecret(true);
+  if (state.bossBeaten) return;
+  toast('ALL NINE RELICS FOUND · THE HOLLOW AWAITS', 4500);
+  setTimeout(() => hint(HINTS.socketTip, 9000), 1200);
 }
 
 async function revealSecret(fromRelics = false) {
@@ -530,16 +549,158 @@ async function revealSecret(fromRelics = false) {
 }
 
 // ---------------------------------------------------------------------------
+// The arm
+// ---------------------------------------------------------------------------
+async function talkToArm() {
+  closePanel();
+  hymn.sfx('servo');
+  await dialogue.show([
+    'That is an SO-101. In my day job I make arms like it follow a human hand from far away.',
+    'This one is teleoperated too. In theory.',
+    'Nobody is holding the controller.',
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// The hollow, the collapse and the boss
+// ---------------------------------------------------------------------------
+const SOCKET_POSE = { target: new THREE.Vector3(0.12, 2.35, -1.85), yaw: 0.35, pitch: 0.75, dist: 3.2 };
+const BOSS_POSE = { target: new THREE.Vector3(0, 4.2, -7), yaw: 0.28, pitch: 0.02, dist: 11, fit: true };
+
+async function onSocket() {
+  closePanel();
+  if (inBoss) return focusShrine();
+  rig.pose(SOCKET_POSE);
+  if (state.bossBeaten) {
+    await dialogue.show(['The hollow hums, warm and green. Whatever lived in the noise is listening now, not shouting.', 'If you miss it, type fight in the terminal.']);
+    return;
+  }
+  if (state.relics.size < RELICS.length) {
+    await dialogue.show([...BOSS.socketEmpty, `You carry ${state.relics.size} of ${RELICS.length}. The rest are out in the dark.`], 'THE HOLLOW');
+    return;
+  }
+  await dialogue.show(BOSS.socketReady, 'THE HOLLOW');
+  startBoss(false);
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let bossStarting = false;
+async function startBoss(rematch) {
+  if (bossStarting || inBoss) return;
+  bossStarting = true;
+  inBoss = true;
+  updateHUD();
+  if (!rematch) {
+    hymn.sfx('insert');
+    await new Promise((res) => world.socket.insert(world.relics.map((r) => r.focus.clone().setY(1.2)), res));
+    updateHUD();
+    flash(0.5);
+    await dialogue.show(BOSS.warning);
+  }
+  // the sanctum comes apart
+  hymn.sfx('quake');
+  hymn.rumble(true);
+  hymn.setMode('boss');
+  collapse.start();
+  world.setAlarm(true);
+  document.body.classList.add('crumbling', 'quake');
+  rig.shake = 0.12;
+  rig.pose(BOSS_POSE);
+  await sleep(1400);
+  boss.hide();
+  boss.rise();
+  hymn.sfx('roar');
+  await sleep(2600);
+  document.body.classList.remove('quake');
+  $('bossbar').hidden = false;
+  $('bossbar').classList.remove('aligned');
+  $('bbName').textContent = `${BOSS.name} · ${BOSS.title}`;
+  $('bbFill').style.width = '100%';
+  if (!rematch) await dialogue.show(BOSS.rise, BOSS.name);
+  rig.shake = 0.05;
+  bossStarting = false;
+  goHome();
+  toast('THE TERMINAL · NOW', 5000);
+  hint(isTouch ? 'tap the red screen' : 'click the red screen', 12000);
+  if (rematch) focusShrine();
+  else dialogue.show([BOSS.urge]);
+}
+
+const fight = new Fight({
+  terminal: null,
+  hooks: {
+    onHud(hp) { $('bbFill').style.width = `${(hp / BOSS.hp) * 100}%`; },
+    onHit() {
+      boss.hit(clock.elapsed);
+      hymn.sfx('hit');
+      flash(0.25);
+      rig.shake = 0.3;
+      setTimeout(() => (rig.shake = 0.05), 400);
+    },
+    onHurt() {
+      hymn.sfx('hurt');
+      document.body.classList.add('quake');
+      rig.shake = 0.5;
+      setTimeout(() => { rig.shake = 0.05; document.body.classList.remove('quake'); }, 500);
+    },
+    onPhase(n) {
+      boss.setPhase(n);
+      hymn.sfx('roar');
+      hymn.targetBpm = n === 3 ? 168 : 158;
+      rig.shake = 0.35;
+      setTimeout(() => (rig.shake = 0.08), 900);
+    },
+    onWin() { setTimeout(victory, 1200); },
+    onLose() { hymn.sfx('hurt'); },
+    onRetry() { boss.setPhase(1); hymn.targetBpm = 150; },
+  },
+});
+
+async function victory() {
+  boss.align();
+  collapse.stop();
+  hymn.rumble(false);
+  hymn.setMode('victory');
+  hymn.sfx('victory');
+  world.setAlarm(false);
+  document.body.classList.remove('crumbling', 'quake');
+  rig.shake = 0;
+  $('bossbar').classList.add('aligned');
+  $('bbName').textContent = `${BOSS.name} · ALIGNED`;
+  $('bbFill').style.width = '100%';
+  flash(0.7);
+  inBoss = false;
+  state.bossBeaten = true;
+  save();
+  updateHUD();
+  await sleep(1800);
+  terminal.close();
+  rig.pose(BOSS_POSE);
+  toast('ADHD ALIGNED · SANCTUM COMPLETE', 5000);
+  await sleep(1200);
+  await dialogue.show(BOSS.victoryBoss, BOSS.name);
+  rig.pose({ target: world.figureFocus.clone().add(new THREE.Vector3(-0.2, 0.3, -0.3)), yaw: 0.75, pitch: 0.18, dist: 3.0 });
+  hoodTurn = 1;
+  await dialogue.show(BOSS.victory);
+  hoodTurn = 0;
+  $('bossbar').hidden = true;
+  if (!state.secret) { state.secret = true; save(); world.revealSecret(); }
+  goHome();
+}
+
+// ---------------------------------------------------------------------------
 // Terminal
 // ---------------------------------------------------------------------------
 const terminal = new Terminal({
   getState: () => ({
-    awake: state.awake, read: state.read.size, relics: state.relics.size,
+    awake: state.awake, read: state.read.size, relics: state.relics.size, bossBeaten: state.bossBeaten,
     readIds: [...state.read], relicIds: [...state.relics],
   }),
   onOpenProject: (id) => goPillar(world.pillars.findIndex((p) => p.id === id), true),
   onClose: () => {},
+  onFight: () => { terminal.close(); startBoss(true); },
 });
+fight.term = terminal;
 
 // ---------------------------------------------------------------------------
 // Menu
@@ -679,6 +840,9 @@ function loop(now) {
 
   const t0 = performance.now();
   world.update(t, dt);
+  world.arm.update(t, dt, camera, (k) => hymn.sfx(k), false);
+  boss.update(t, dt, camera);
+  collapse.update(t, dt);
   world.screen.draw(t);
 
   // idle: after a minute the hood slowly turns to look at you
@@ -708,3 +872,4 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 updateHUD();
+if (window.__dm) Object.assign(window.__dm, { onSocket, startBoss, fight, boss, collapse, state });

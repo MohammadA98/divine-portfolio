@@ -5,13 +5,15 @@ import {
   ScreenTexture, glyphTexture,
 } from './textures.js';
 import { PROJECTS, RELICS } from './content.js';
+import { buildFigure, FIGURE_LAYER } from './figure.js';
+import { buildWires, buildScaryArm, buildSocket } from './props.js';
 
 const GREEN = 0x39ff8a;
 const GREEN_DIM = 0x1f8a4c;
 const RED = 0x8a1f1f;
 
 export const ARC_CENTER = new THREE.Vector3(0, 0, -1.5);
-const ARC_R = 6.5;
+const ARC_R = 7.6;
 
 // Deterministic per-position jitter keeps shared seams closed while making
 // stone look hand-hewn.
@@ -115,6 +117,16 @@ export function buildWorld(scene) {
   const screenLight = new THREE.PointLight(GREEN, 0.0, 4, 2);
   screenLight.position.set(-0.2, 1.5, -0.9);
   scene.add(screenLight);
+  // figure-only lights (layer 1): a cool rim from the screen side so the
+  // silhouette separates from the dark, and a soft fill from the viewer
+  const figRim = new THREE.DirectionalLight(0xdde6ff, 1.6);
+  figRim.position.set(-1.5, 3, -4);
+  figRim.layers.set(FIGURE_LAYER);
+  const figFill = new THREE.DirectionalLight(0xfff4e8, 0.5);
+  figFill.position.set(3, 2, 5);
+  figFill.layers.set(FIGURE_LAYER);
+  scene.add(figRim, figFill);
+  scene.traverse((o) => o.isLight && o !== figRim && o !== figFill && o.layers.enableAll());
 
   const interactive = []; // meshes the raycaster may hit; userData.kind/id
   const updaters = [];
@@ -148,7 +160,12 @@ export function buildWorld(scene) {
       const x = Math.sin(a) * r;
       const z = -1.5 + Math.cos(a) * r;
       // keep the walkway between camera and shrine clear
-      if (z > -0.5 && x > -1.4 && x < 5) continue; // keep the camera's sightline clear
+      if (z > -0.5 && x > -1.4 && x < 5) {
+        // keep the camera's sightline clear: park the skipped instance below the floor
+        // (an unset instance keeps an identity matrix and becomes a 2 m rock at the origin)
+        inst.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, -50, 0));
+        continue;
+      }
       const s = 0.05 + Math.pow(rand(), 3) * 0.45;
       q.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
       m4.compose(new THREE.Vector3(x, s * 0.3, z), q, new THREE.Vector3(s, s * (0.5 + rand() * 0.6), s));
@@ -160,8 +177,8 @@ export function buildWorld(scene) {
   // ---- the shrine ------------------------------------------------------------
   const shrine = new THREE.Group();
   const block = mesh(roughen(new THREE.BoxGeometry(1.7, 2.3, 1.0, 4, 6, 3), 0.14, 2), mats.stone, -0.25, 1.15, -2.0);
-  const boulder = mesh(roughen(new THREE.IcosahedronGeometry(0.62, 1), 0.3, 4), mats.stone, -0.35, 2.55, -2.0);
-  boulder.scale.set(1.1, 0.9, 0.9);
+  const boulder = mesh(roughen(new THREE.IcosahedronGeometry(0.62, 1), 0.3, 4), mats.stone, -0.62, 2.45, -2.3);
+  boulder.scale.set(0.85, 0.75, 0.7);
   const frame = mesh(new THREE.BoxGeometry(0.95, 1.2, 0.1), mats.stoneLight, -0.22, 1.62, -1.47);
   const lintel = mesh(new THREE.BoxGeometry(1.1, 0.12, 0.18), mats.stoneLight, -0.22, 2.27, -1.44);
   const sill = mesh(new THREE.BoxGeometry(1.1, 0.1, 0.2), mats.stoneLight, -0.22, 0.98, -1.42);
@@ -185,67 +202,25 @@ export function buildWorld(scene) {
   shrineShadow.position.set(-0.2, 0.02, -1.6);
   scene.add(shrineShadow);
 
-  // ---- the robed figure (Mohammad) ----------------------------------------------
+  // ---- the robed figure (Mohammad): high detail, full resolution ------------
   const figure = new THREE.Group();
   figure.position.set(0.25, 0, -0.3);
   figure.rotation.y = 0.18;
-  figure.scale.setScalar(1.2);
-  {
-    const prof = [
-      [0.0, 0.0], [0.5, 0.0], [0.52, 0.05], [0.47, 0.2], [0.41, 0.42],
-      [0.35, 0.64], [0.3, 0.84], [0.26, 0.98], [0.2, 1.08], [0.0, 1.12],
-    ].map(([r, y]) => new THREE.Vector2(r, y));
-    const body = mesh(roughen(new THREE.LatheGeometry(prof, 18), 0.02, 5), mats.robe);
-    body.scale.set(0.95, 1, 1.2);
-    body.position.z = 0.1;
-    figure.add(body);
-
-    // Hood: a rounded cowl with a peak, and a void where the face is
-    const hood = new THREE.Group();
-    hood.position.set(0, 1.18, -0.02);
-    const cowl = mesh(roughen(new THREE.SphereGeometry(0.2, 12, 9), 0.015, 8), mats.robe);
-    cowl.scale.set(1, 1.2, 1.15);
-    // the hood's soft peak, pulled up and back like heavy cloth
-    const peak = mesh(new THREE.SphereGeometry(0.13, 8, 6), mats.robe, 0, 0.12, 0.07);
-    peak.scale.set(1, 1.3, 1.1);
-    const drape = mesh(new THREE.ConeGeometry(0.3, 0.4, 10, 1, true), mats.robe, 0, -0.12, 0.02);
-    const face = mesh(new THREE.CircleGeometry(0.12, 8), mats.void, 0, -0.01, -0.2);
-    face.rotation.y = Math.PI;
-    hood.add(cowl, peak, drape, face);
-    figure.add(hood);
-
-    // Sleeves reaching for the keyboard
-    const arms = [];
-    for (const side of [-1, 1]) {
-      const arm = new THREE.Group();
-      arm.position.set(side * 0.24, 0.95, -0.05);
-      const sleeve = mesh(new THREE.CylinderGeometry(0.06, 0.12, 0.55, 7), mats.robe, 0, 0, -0.26);
-      sleeve.rotation.x = Math.PI / 2;
-      arm.add(sleeve);
-      arm.rotation.set(-0.45, -side * 0.25, 0);
-      figure.add(arm);
-      arms.push(arm);
+  const fig = buildFigure();
+  figure.add(fig.group);
+  const figShadow = blobShadow(0.85);
+  figure.add(figShadow);
+  scene.add(figure);
+  fig.group.traverse((o) => {
+    if (o.isMesh) {
+      o.userData = { kind: 'figure', id: 'figure' };
+      interactive.push(o);
     }
-    const shadow = blobShadow(0.85);
-    figure.add(shadow);
-    scene.add(figure);
-    figure.traverse((o) => {
-      if (o.isMesh && o !== shadow) {
-        o.userData = { kind: 'figure', id: 'figure' };
-        interactive.push(o);
-      }
-    });
-
-    let typing = true;
-    figure.userData.hood = hood;
-    figure.userData.setTyping = (v) => (typing = v);
-    updaters.push((t) => {
-      if (!typing) return;
-      arms[0].rotation.x = -0.45 - Math.max(0, Math.sin(t * 13)) * 0.06;
-      arms[1].rotation.x = -0.45 - Math.max(0, Math.sin(t * 11 + 1.7)) * 0.06;
-      body.scale.y = 1 + Math.sin(t * 1.3) * 0.008; // breathing
-    });
-  }
+  });
+  let typing = true;
+  figure.userData.hood = fig.hood;
+  figure.userData.setTyping = (v) => (typing = v);
+  updaters.push((t) => fig.update(t, typing));
 
   // ---- background architecture fading into fog --------------------------------
   {
@@ -263,22 +238,23 @@ export function buildWorld(scene) {
     const tall = mesh(new THREE.CylinderGeometry(0.42, 0.48, 5.5, 16), mats.column, 5.2, 2.75, -10.5);
     const cap = mesh(roughen(new THREE.BoxGeometry(1.2, 0.4, 1.2, 2, 1, 2), 0.1, 12), mats.stoneLight, 5.2, 5.6, -10.5);
     scene.add(tall, cap);
-    const slab = mesh(roughen(new THREE.BoxGeometry(1.0, 2.2, 0.4, 3, 6, 1), 0.1, 14), mats.stoneLight, 7.6, 1.0, -1.2);
+    const slab = mesh(roughen(new THREE.BoxGeometry(1.0, 2.2, 0.4, 3, 6, 1), 0.1, 14), mats.stoneLight, 10.5, 1.0, 1.8);
     slab.rotation.y = -0.5;
     scene.add(slab);
   }
 
   // ---- project pillars on a horseshoe behind the shrine ----------------------
   const pillars = [];
-  const order = ['torrent', 'homepi', 'arm', 'bee', 'glados', 'ferry', 'workstation'];
-  const angles = [-66, -44, -22, 0, 22, 44, 66].map((d) => THREE.MathUtils.degToRad(d));
+  const order = ['stock', 'sentiment', 'torrent', 'homepi', 'vrcv', 'arm', 'bee', 'glados', 'asl', 'ferry', 'workstation', 'digits'];
+  const angles = order.map((_, i) => THREE.MathUtils.degToRad(-86 + (i * 172) / (order.length - 1)));
+  const ARCHIVE = ['stock', 'sentiment', 'digits']; // coursework: shorter, older pillars
   const pillarGeoCache = {};
   order.forEach((id, i) => {
     const proj = PROJECTS.find((p) => p.id === id);
     const a = angles[i];
     const x = ARC_CENTER.x + Math.sin(a) * ARC_R;
     const z = ARC_CENTER.z - Math.cos(a) * ARC_R;
-    const h = id === 'bee' ? 3.9 : 2.4 + ((i * 37) % 10) / 10;
+    const h = id === 'bee' ? 3.9 : ARCHIVE.includes(id) ? 1.5 + ((i * 13) % 5) / 10 : 2.3 + ((i * 37) % 10) / 10;
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = -a;
@@ -357,7 +333,7 @@ export function buildWorld(scene) {
   // ---- relics ------------------------------------------------------------------
   const relicSpots = {
     gears: [100, 6.0], vr: [128, 9.0], printer: [163, 11.0], controller: [198, 10.5],
-    radio: [233, 9.0], server: [265, 6.6], circuit: [-33, 9.6], flight: [33, 9.6],
+    radio: [233, 9.0], server: [265, 6.6], circuit: [-40, 10.6], flight: [40, 10.6], baofeng: [282, 10.2],
   };
   const glintTex = { red: diamondTexture('#ff3b3b'), green: diamondTexture('#39ff8a') };
   const relics = RELICS.map((r, i) => {
@@ -405,6 +381,15 @@ export function buildWorld(scene) {
     };
   });
 
+  // ---- the hollow on the shrine, the cables, the arm ---------------------------
+  const socket = buildSocket(scene, new THREE.Vector3(0.12, 2.3, -1.85), RELICS.length);
+  socket.parts.forEach((m) => interactive.push(m));
+  updaters.push((t, dt) => socket.update(t, dt));
+  const armBase = new THREE.Vector3(1.15, 0, -0.62);
+  buildWires(scene, { shrine: new THREE.Vector3(-0.2, 0, -1.6), pillars, relics, armBase });
+  const arm = buildScaryArm(scene, { base: armBase, target: new THREE.Vector3(0.24, 1.6, -0.45) });
+  arm.parts.forEach((m) => interactive.push(m));
+
   // ---- hidden glyph under the shrine ---------------------------------------------
   const secretMat = new THREE.MeshBasicMaterial({ map: glyphTexture('𐤌', 'MEM', '#b02828', true), transparent: true, opacity: 0, depthWrite: false });
   const secret = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), secretMat);
@@ -451,9 +436,26 @@ export function buildWorld(scene) {
     scene.add(ray);
   }
 
+  // solid world geometry also goes on layer 2, the depth pre-pass that lets
+  // the shrine and the arm hide the full-res figure correctly
+  scene.traverse((o) => {
+    if (o.isMesh && o.layers.isEnabled(0) && !o.material.transparent && o.material.visible !== false && o.material.colorWrite !== false) o.layers.enable(2);
+  });
+
   let awake = false;
+  let alarm = false;
   return {
     interactive,
+    socket,
+    arm,
+    keyLight: key,
+    setAlarm(on) {
+      alarm = on;
+      screen.setAlarm(on);
+      mscreen.material.color.setHex(on ? 0xff2020 : awake ? GREEN : GREEN_DIM);
+      screenLight.color.setHex(on ? 0xff2020 : GREEN);
+      screenLight.intensity = on ? 4 : awake ? 3 : 0;
+    },
     pillars,
     relics,
     figure,
@@ -478,7 +480,8 @@ export function buildWorld(scene) {
     },
     update(t, dt) {
       for (const u of updaters) u(t, dt);
-      if (awake) screenLight.intensity = 2.5 + Math.sin(t * 20) * 0.2;
+      if (alarm) screenLight.intensity = 3 + Math.sin(t * 8) * 2.5;
+      else if (awake) screenLight.intensity = 2.5 + Math.sin(t * 20) * 0.2;
     },
   };
 }
@@ -575,6 +578,95 @@ function buildHologram(id, mats) {
       };
       break;
     }
+    case 'asl': {
+      // a hand cycling through fingerspelled letters, with a subtitle bar
+      const palm = mesh(new THREE.BoxGeometry(0.2, 0.22, 0.05), s, 0, -0.05, 0);
+      const fingers = [-0.075, -0.025, 0.025, 0.075].map((x) => {
+        const f = new THREE.Group();
+        f.position.set(x, 0.06, 0);
+        f.add(mesh(new THREE.BoxGeometry(0.04, 0.16, 0.04), w, 0, 0.08, 0));
+        return f;
+      });
+      const thumb = new THREE.Group();
+      thumb.position.set(-0.11, -0.06, 0);
+      thumb.add(mesh(new THREE.BoxGeometry(0.04, 0.12, 0.04), w, 0, 0.06, 0));
+      const bar = mesh(new THREE.PlaneGeometry(0.46, 0.05), s, 0, -0.32, 0);
+      g.add(palm, ...fingers, thumb, bar);
+      const poses = [[1, 1, 1, 1, 0.2], [0, 0, 0, 0, 1], [1, 0, 0, 0, 0], [1, 1, 0, 0, 0.4], [0, 0, 0, 1, 0.3], [1, 1, 1, 0, 0]];
+      g.userData.animate = (t) => {
+        const ps = poses[Math.floor(t / 1.2) % poses.length];
+        fingers.forEach((f, k) => (f.rotation.x += ((ps[k] ? 0 : 2.2) - f.rotation.x) * 0.2));
+        thumb.rotation.z += ((ps[4] > 0.5 ? -0.4 : -1.3) - thumb.rotation.z) * 0.2;
+        bar.scale.x = 0.3 + ((t / 1.2) % 1) * 0.7;
+      };
+      break;
+    }
+    case 'vrcv': {
+      // a headset, and a detection box locking onto something in the room
+      const visor = mesh(new THREE.BoxGeometry(0.34, 0.16, 0.14), w, 0, 0.1, 0);
+      const lensL = mesh(new THREE.TorusGeometry(0.045, 0.012, 4, 10), s, -0.07, 0.1, 0.08);
+      const lensR = mesh(new THREE.TorusGeometry(0.045, 0.012, 4, 10), s, 0.07, 0.1, 0.08);
+      const strap = mesh(new THREE.TorusGeometry(0.19, 0.012, 4, 16), w, 0, 0.1, -0.06);
+      strap.rotation.x = Math.PI / 2;
+      const obj = mesh(new THREE.TetrahedronGeometry(0.07, 0), s, 0, -0.2, 0.05);
+      const box = mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), w, 0, -0.2, 0.05);
+      g.add(visor, lensL, lensR, strap, obj, box);
+      g.userData.animate = (t) => {
+        obj.rotation.set(t, t * 1.3, 0);
+        const lock = (t % 2.5) / 2.5;
+        box.scale.setScalar(1.6 - Math.min(1, lock * 2) * 0.6);
+        box.visible = Math.floor(t * 8) % 2 === 0 || lock > 0.5;
+      };
+      break;
+    }
+    case 'digits': {
+      // a 5x7 dot-matrix oracle counting 0 to 9
+      const FONT = ['01110100011001110101110011000101110', '00100011000010000100001000010001110', '01110100010000100010001000100011111', '11111000100010000010000011000101110', '00010001100101010010111110001000010', '11111100001111000001000011000101110', '00110010001000011110100011000101110', '11111000010001000100010000100001000', '01110100011000101110100011000101110', '01110100011000101111000010001001100'];
+      const cells = [];
+      for (let k = 0; k < 35; k++) {
+        const c = mesh(new THREE.BoxGeometry(0.05, 0.05, 0.03), s, ((k % 5) - 2) * 0.065, (3 - Math.floor(k / 5)) * 0.065, 0);
+        cells.push(c);
+        g.add(c);
+      }
+      g.userData.animate = (t) => {
+        const d = FONT[Math.floor(t / 1.1) % 10];
+        cells.forEach((c, k) => (c.visible = d[k] === '1'));
+      };
+      break;
+    }
+    case 'sentiment': {
+      // a balance weighing a good review against a bad one
+      const post = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 4), w, 0, -0.1, 0);
+      const beam = new THREE.Group();
+      beam.position.y = 0.08;
+      beam.add(mesh(new THREE.BoxGeometry(0.5, 0.02, 0.02), s));
+      const pos = mesh(new THREE.SphereGeometry(0.06, 6, 4), s, -0.23, -0.07, 0);
+      const neg = mesh(new THREE.SphereGeometry(0.06, 6, 4), basic({ color: 0xff3b3b }), 0.23, -0.07, 0);
+      beam.add(pos, neg);
+      g.add(post, beam);
+      g.userData.animate = (t) => (beam.rotation.z = Math.sin(t * 1.3) * 0.35);
+      break;
+    }
+    case 'stock': {
+      // a price line drawing itself, with three forecasts fanning out
+      const pts = [];
+      for (let k = 0; k < 14; k++) pts.push(new THREE.Vector3(-0.3 + k * 0.045, Math.sin(k * 0.9) * 0.05 + k * 0.012 - 0.1, 0));
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: GREEN }));
+      const head = mesh(new THREE.SphereGeometry(0.025, 6, 4), s);
+      const fans = [0.25, 0.1, -0.05].map((dy) => {
+        const fg = new THREE.BufferGeometry().setFromPoints([pts[13], pts[13].clone().add(new THREE.Vector3(0.22, dy, 0))]);
+        return new THREE.Line(fg, new THREE.LineBasicMaterial({ color: GREEN_DIM }));
+      });
+      g.add(line, head, ...fans);
+      g.userData.animate = (t) => {
+        const n = 2 + Math.floor((t * 6) % 13);
+        lineGeo.setDrawRange(0, n);
+        head.position.copy(pts[n - 1]);
+        fans.forEach((f) => (f.visible = n >= 13));
+      };
+      break;
+    }
     case 'torrent': {
       const tunnel = mesh(new THREE.TorusGeometry(0.26, 0.05, 6, 16), w);
       const chest = mesh(new THREE.BoxGeometry(0.16, 0.12, 0.1), s);
@@ -655,7 +747,18 @@ function buildRelic(id, sharedMats) {
       const strap = mesh(new THREE.TorusGeometry(0.19, 0.02, 4, 12), mats.metal, 0, 0.03, 0);
       strap.rotation.x = Math.PI / 2;
       head.add(skull, visor, lens, strap);
-      g.add(plinth, neck, head);
+      // two ring controllers resting on the plinth
+      const ctrls = [-1, 1].map((sx) => {
+        const c = new THREE.Group();
+        c.position.set(sx * 0.24, 0.3, 0.12);
+        const ringC = mesh(new THREE.TorusGeometry(0.06, 0.012, 4, 10), mats.metal);
+        ringC.rotation.x = Math.PI / 2 - 0.4;
+        const handle = mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.1, 6), mats.metal, 0, -0.05, -0.02);
+        handle.rotation.x = 0.4;
+        c.add(ringC, handle);
+        return c;
+      });
+      g.add(plinth, neck, head, ...ctrls);
       let on = false;
       onTake = () => { on = true; lens.material.color.setHex(0x39ff8a); };
       animate = (t) => (head.rotation.y = Math.sin(t * 0.7) * (on ? 0.9 : 0.15));
@@ -757,6 +860,26 @@ function buildRelic(id, sharedMats) {
         plane.visible = true;
         plane.position.set(-12 + since * 7, 6, -4 + since * 2);
         plane.rotation.y = Math.PI / 2 + 0.3;
+      };
+      break;
+    }
+    case 'baofeng': {
+      // a handheld transceiver standing on its plinth, rubber-duck antenna up
+      const bodyMat = lambert({ color: 0x1c1c1c, emissive: 0x111111 });
+      const radio = mesh(new THREE.BoxGeometry(0.2, 0.42, 0.1), bodyMat, 0, 0.47, 0);
+      const lcd = mesh(new THREE.PlaneGeometry(0.13, 0.06), greenMat(), 0, 0.58, 0.051);
+      const keys = mesh(new THREE.PlaneGeometry(0.13, 0.12), basic({ color: 0x3a3a3a }), 0, 0.43, 0.051);
+      const grille = mesh(new THREE.PlaneGeometry(0.13, 0.06), basic({ color: 0x0a0a0a }), 0, 0.33, 0.051);
+      const duck = mesh(new THREE.CylinderGeometry(0.015, 0.022, 0.34, 5), bodyMat, -0.05, 0.85, 0);
+      const knob = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.05, 6), mats.metal, 0.05, 0.7, 0);
+      const ptt = mesh(new THREE.BoxGeometry(0.015, 0.08, 0.04), basic({ color: 0x8a1f1f }), -0.108, 0.52, 0);
+      const led = mesh(new THREE.BoxGeometry(0.02, 0.012, 0.012), greenMat(), 0.05, 0.69, 0.04);
+      g.add(plinth, radio, lcd, keys, grille, duck, knob, ptt, led);
+      let on = false;
+      onTake = () => { on = true; lcd.material.color.setHex(0xd8701e); };
+      animate = (t) => {
+        led.material.color.setHex(on && Math.sin(t * 6) > 0.5 ? 0xff3b3b : on ? 0x1f8a4c : 0x1a1a1a);
+        lcd.material.color.setHex(on ? (Math.floor(t * 2) % 7 === 0 ? 0x39ff8a : 0xd8701e) : 0x1a1a1a);
       };
       break;
     }

@@ -42,8 +42,11 @@ export function basic(opts) {
 // colour-depth reduction, then upscales with nearest-neighbour.
 export class PS1Renderer {
   constructor(canvas, { mobile }) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power' });
-    this.renderer.setPixelRatio(1);
+    // antialias only matters for the full-res figure pass; the pixel-art post
+    // quad has no interior edges for MSAA to touch
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.depthMat = new THREE.MeshBasicMaterial({ colorWrite: false });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     // budget in pixels rather than a fixed height, so portrait phones keep
     // enough horizontal resolution (320x240 on phones, 640x360 on desktop)
@@ -113,11 +116,30 @@ export class PS1Renderer {
     return true;
   }
 
+  // 1) the world at low res, dithered, upscaled with nearest-neighbour
+  // 2) full-res depth of solid world geometry (layer 2), so occlusion is right
+  // 3) the figure (layer 1) at full res with smooth shading on top
   render(scene, camera) {
     const r = this.renderer;
+    r.autoClear = true;
+    camera.layers.set(0);
     r.setRenderTarget(this.target);
     r.render(scene, camera);
     r.setRenderTarget(null);
     r.render(this.postScene, this.postCam);
+
+    r.autoClear = false;
+    r.clearDepth();
+    const bg = scene.background;
+    scene.background = null;
+    camera.layers.set(2);
+    scene.overrideMaterial = this.depthMat;
+    r.render(scene, camera);
+    scene.overrideMaterial = null;
+    camera.layers.set(1);
+    r.render(scene, camera);
+    scene.background = bg;
+    camera.layers.set(0);
+    r.autoClear = true;
   }
 }

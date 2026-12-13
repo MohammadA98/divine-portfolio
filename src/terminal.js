@@ -3,7 +3,8 @@ import { OWNER, PROJECTS, RELICS } from './content.js';
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export class Terminal {
-  constructor({ getState, onOpenProject, onClose }) {
+  constructor({ getState, onOpenProject, onClose, onFight }) {
+    this.onFight = onFight;
     this.el = document.getElementById('terminal');
     this.out = document.getElementById('termOut');
     this.input = document.getElementById('termIn');
@@ -17,6 +18,7 @@ export class Terminal {
       e.preventDefault();
       const v = this.input.value;
       this.input.value = '';
+      if (this.override) return this.override(v);
       this.run(v);
     });
     this.input.addEventListener('keydown', (e) => {
@@ -108,6 +110,7 @@ export class Terminal {
         '  relics          interests found in the dark',
         '  neofetch        system information',
         '  contact         how to reach me',
+        ...(st.bossBeaten ? ['  fight           rematch the Lord of a Thousand Tabs'] : []),
         '  clear           clear the screen',
         '  exit            leave the terminal',
       ].join('\n'),
@@ -143,7 +146,7 @@ export class Terminal {
           `<span class="w">Theme:</span> Divine Machinery`,
           `<span class="w">Role:</span> software engineer, robotics`,
           `<span class="w">Degree:</span> M.S. Artificial Intelligence`,
-          `<span class="w">Uptime:</span> 27 years`,
+          `<span class="w">Uptime:</span> 28 years`,
         ];
         const rows = Math.max(art.length, info.length);
         let s = '';
@@ -159,6 +162,11 @@ export class Terminal {
         return lines.join('\n');
       },
       sudo: () => '<span class="err">mohammad is not in the sudoers file. This incident will be reported.</span>',
+      fight: () => {
+        if (!st.bossBeaten) return '<span class="dim">nothing to fight yet. fill the hollow on the shrine.</span>';
+        setTimeout(() => this.onFight?.(), 300);
+        return '<span class="err">summoning ADHD for a rematch...</span>';
+      },
       rm: () => '<span class="err">the sanctum has snapshots. nice try.</span>',
       exit: () => { setTimeout(() => this.close(), 150); return 'farewell.'; },
       clear: () => { this.out.innerHTML = ''; return ''; },
