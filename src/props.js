@@ -123,7 +123,7 @@ export function buildWires(scene, { shrine, pillars, relics, armBase }) {
 
 // ---------------------------------------------------------------------------
 // The arm: a scaled-up SO-101 holding a red-hot soldering iron over the
-// figure's hood. Every so often it notices you.
+// workbench beside the shrine, assembling a robotic hand. Every so often it notices you.
 // ---------------------------------------------------------------------------
 export function buildScaryArm(scene, { base, target }) {
   const printed = lambert({ color: 0x8a8a8e, emissive: 0x1a1a1a });

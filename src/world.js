@@ -387,7 +387,51 @@ export function buildWorld(scene) {
   updaters.push((t, dt) => socket.update(t, dt));
   const armBase = new THREE.Vector3(1.15, 0, -0.62);
   buildWires(scene, { shrine: new THREE.Vector3(-0.2, 0, -1.6), pillars, relics, armBase });
-  const arm = buildScaryArm(scene, { base: armBase, target: new THREE.Vector3(0.24, 1.6, -0.45) });
+  // the arm's workbench: a stone slab with a circuit board and a robotic hand it is assembling
+  const bench = new THREE.Group();
+  bench.position.set(1.0, 0, -1.5);
+  bench.rotation.y = -0.35;
+  const slab = mesh(roughen(new THREE.BoxGeometry(0.62, 0.78, 0.48, 2, 2, 2), 0.03, 17), mats.stone, 0, 0.39, 0);
+  const pcbMat = lambert({ color: 0x0f3a22, emissive: 0x06200f });
+  const pcb = mesh(new THREE.BoxGeometry(0.4, 0.015, 0.3), pcbMat, 0, 0.787, 0);
+  const chipMat = basic({ color: 0x111111 });
+  const traceMat = basic({ color: 0x2a8a4c });
+  for (const [x, z, w, d] of [[-0.11, -0.06, 0.07, 0.07], [0.05, 0.08, 0.1, 0.05], [0.13, -0.08, 0.05, 0.05]]) bench.add(mesh(new THREE.BoxGeometry(w, 0.02, d), chipMat, x, 0.8, z));
+  for (let k = 0; k < 6; k++) bench.add(mesh(new THREE.BoxGeometry(0.3, 0.002, 0.006), traceMat, 0, 0.796, -0.12 + k * 0.045));
+  // the hand: palm, three-segment fingers and a thumb, half-built, lying on the board
+  const boneMat = lambert({ color: 0x9a9a9e, emissive: 0x222222 });
+  const jointMat = lambert({ color: 0x1c1c1c, emissive: 0x0a0a0a });
+  const handG = new THREE.Group();
+  handG.position.set(0.02, 0.81, 0.02);
+  handG.rotation.y = 0.5;
+  handG.add(mesh(new THREE.BoxGeometry(0.11, 0.025, 0.12), boneMat));
+  const wristJoint = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 6), jointMat, 0, 0, 0.08);
+  wristJoint.rotation.x = Math.PI / 2;
+  handG.add(wristJoint);
+  const fingersBuilt = [3, 3, 2, 1]; // the last fingers are still missing segments
+  fingersBuilt.forEach((segs, f) => {
+    let z = -0.06;
+    for (let k = 0; k < segs; k++) {
+      handG.add(mesh(new THREE.BoxGeometry(0.018, 0.018, 0.035), boneMat, -0.04 + f * 0.027, 0.003, z - 0.018));
+      handG.add(mesh(new THREE.BoxGeometry(0.022, 0.012, 0.01), jointMat, -0.04 + f * 0.027, 0.004, z - 0.038));
+      z -= 0.042;
+    }
+  });
+  const thumb = mesh(new THREE.BoxGeometry(0.018, 0.018, 0.05), boneMat, 0.07, 0.003, -0.01);
+  thumb.rotation.y = -0.7;
+  handG.add(thumb);
+  // a few loose finger segments waiting to be attached
+  for (let k = 0; k < 3; k++) {
+    const seg = mesh(new THREE.BoxGeometry(0.018, 0.018, 0.035), boneMat, -0.14 + k * 0.03, 0.81, 0.1);
+    seg.rotation.y = k * 0.9;
+    bench.add(seg);
+  }
+  bench.add(slab, pcb, handG);
+  bench.traverse((o) => { if (o.isMesh) o.userData = { kind: 'arm' }; });
+  interactive.push(slab);
+  scene.add(bench);
+  const workPoint = new THREE.Vector3(0.06, 0.84, -0.02).applyMatrix4((bench.updateMatrixWorld(), bench.matrixWorld));
+  const arm = buildScaryArm(scene, { base: armBase, target: workPoint });
   arm.parts.forEach((m) => interactive.push(m));
 
   // ---- hidden glyph under the shrine ---------------------------------------------
