@@ -105,9 +105,10 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 60);
 const world = buildWorld(scene);
 const rig = new CameraRig(camera, canvas);
-if (import.meta.env.DEV || location.hash === "#debug") window.__dm = { scene, camera, world, rig };
+if (import.meta.env.DEV || location.hash === "#debug") window.__dm = { scene, camera, world, rig, hymn: null };
 const hymn = new Hymn();
 hymn.muted = state.muted;
+if (window.__dm) window.__dm.hymn = hymn;
 
 const HOME = { target: new THREE.Vector3(0, 2.0, -3.2), yaw: 0.36, pitch: 0.16, dist: 7.4, fit: true };
 const OPENING = { target: new THREE.Vector3(0, 2.5, -2), yaw: -0.3, pitch: 0.55, dist: 15 };
@@ -368,21 +369,25 @@ function pick(clientX, clientY) {
   return hits.length ? hits[0].object.userData : null;
 }
 
+// triple tap on the figure reveals the hidden glyph; counts taps made while
+// the dialogue is open too, since those would otherwise just advance text
 let figureTaps = [];
-async function talkToFigure() {
-  closePanel();
-  station = 0;
-  rig.pose({ target: world.figureFocus.clone().add(new THREE.Vector3(-0.2, 0.3, -0.3)), yaw: 0.75, pitch: 0.18, dist: 3.0 });
-
-  // triple tap on the hood reveals the hidden glyph
+function countFigureTap() {
   const now = performance.now();
   figureTaps = figureTaps.filter((t) => now - t < 2000);
   figureTaps.push(now);
   if (figureTaps.length >= 3 && !state.secret) {
     figureTaps = [];
+    dialogue.open && dialogue.close();
     revealSecret();
-    return;
+    return true;
   }
+  return false;
+}
+async function talkToFigure() {
+  closePanel();
+  station = 0;
+  rig.pose({ target: world.figureFocus.clone().add(new THREE.Vector3(-0.2, 0.3, -0.3)), yaw: 0.75, pitch: 0.18, dist: 3.0 });
 
   let lines;
   if (!state.metFigure) {
@@ -448,8 +453,9 @@ function interact(data) {
 
 canvas.addEventListener('pointerup', (e) => {
   if (!started || !rig.wasTap()) return;
-  if (dialogue.open) { dialogue.advance(); return; }
   const hit = pick(e.clientX, e.clientY);
+  if (hit?.kind === 'figure' && countFigureTap()) return;
+  if (dialogue.open) { dialogue.advance(); return; }
   if (hit) interact(hit);
   else if (!$('panel').hidden) { closePanel(); }
 });
@@ -514,11 +520,11 @@ async function revealSecret(fromRelics = false) {
   world.revealSecret();
   flash(0.4);
   hymn.sfx('relic');
-  rig.pose({ target: new THREE.Vector3(-0.2, 0.2, -0.95), yaw: 0.5, pitch: 0.9, dist: 2.6 });
+  rig.pose({ target: new THREE.Vector3(-1.15, 0.1, -0.45), yaw: -0.25, pitch: 1.0, dist: 2.8 });
   hoodTurn = 1;
   await dialogue.show(fromRelics
-    ? ['Every relic, found. Every pillar, read.', 'Under the shrine there was always a ninth thing: the letter Mem, 𐤌. Water, in the old script. The first letter of my name.', 'You have seen everything I wanted to show. The rest is a conversation. Find me on GitHub, or wherever you found this page.']
-    : ['You pressed on the hood three times. Persistent.', 'Look down. Under the shrine: 𐤌, Mem. Water, in the old script. The first letter of my name.'],
+    ? ['Every relic, found. Every pillar, read.', 'In the sand beside me there was always a ninth thing: the letter Mem, 𐤌. Water, in the old script. The first letter of my name.', 'You have seen everything I wanted to show. The rest is a conversation. Find me on GitHub, or wherever you found this page.']
+    : ['You pressed on the hood three times. Persistent.', 'Look down, beside me, carved in the sand: 𐤌, Mem. Water, in the old script. The first letter of my name.'],
   fromRelics ? 'MOHAMMAD' : 'MOHAMMAD');
   hoodTurn = 0;
 }

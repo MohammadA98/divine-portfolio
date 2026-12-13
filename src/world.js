@@ -406,10 +406,11 @@ export function buildWorld(scene) {
   });
 
   // ---- hidden glyph under the shrine ---------------------------------------------
-  const secretMat = new THREE.MeshBasicMaterial({ map: glyphTexture('𐤌', 'MEM', '#8a1f1f'), transparent: true, opacity: 0, depthWrite: false });
+  const secretMat = new THREE.MeshBasicMaterial({ map: glyphTexture('𐤌', 'MEM', '#b02828', true), transparent: true, opacity: 0, depthWrite: false });
   const secret = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), secretMat);
   secret.rotation.x = -Math.PI / 2;
-  secret.position.set(-0.2, 0.05, -0.95);
+  secret.position.set(-1.15, 0.05, -0.45);
+  secret.rotation.z = 0.3;
   scene.add(secret);
 
   // ---- dust drifting through the key light -----------------------------------

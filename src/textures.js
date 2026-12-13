@@ -195,13 +195,15 @@ export class ScreenTexture {
 }
 
 // Glyph on a dark slab, used for the floating tablets above each pillar.
-export function glyphTexture(glyph, label, color = '#39ff8a') {
+export function glyphTexture(glyph, label, color = '#39ff8a', carved = false) {
   const [c, g] = canvas(64, 80);
-  g.fillStyle = '#0a0a0a';
-  g.fillRect(0, 0, 64, 80);
-  g.strokeStyle = color;
-  g.lineWidth = 2;
-  g.strokeRect(3, 3, 58, 74);
+  if (!carved) {
+    g.fillStyle = '#0a0a0a';
+    g.fillRect(0, 0, 64, 80);
+    g.strokeStyle = color;
+    g.lineWidth = 2;
+    g.strokeRect(3, 3, 58, 74);
+  }
   g.fillStyle = color;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
