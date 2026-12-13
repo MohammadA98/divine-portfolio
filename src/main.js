@@ -1,0 +1,697 @@
+import * as THREE from 'three';
+import './style.css';
+import { PS1Renderer, PS1 } from './ps1.js';
+import { buildWorld, ARC_CENTER } from './world.js';
+import { CameraRig, poseFacing } from './camera.js';
+import { Hymn } from './audio.js';
+import { Terminal } from './terminal.js';
+import { OWNER, PROJECTS, RELICS, INTRO, LORE, HINTS, FINALE } from './content.js';
+
+const $ = (id) => document.getElementById(id);
+const isTouch = matchMedia('(pointer: coarse)').matches;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SAVE_KEY = 'divine-machinery-save-v1';
+
+// ---------------------------------------------------------------------------
+// Save state ("memory card")
+// ---------------------------------------------------------------------------
+const state = {
+  read: new Set(),
+  relics: new Set(),
+  awake: false,
+  secret: false,
+  metFigure: false,
+  lore: 0,
+  muted: false,
+};
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (!s) return false;
+    state.read = new Set(s.read || []);
+    state.relics = new Set(s.relics || []);
+    state.awake = !!s.awake;
+    state.secret = !!s.secret;
+    state.metFigure = !!s.metFigure;
+    state.lore = s.lore || 0;
+    state.muted = !!s.muted;
+    return state.read.size + state.relics.size > 0 || state.metFigure;
+  } catch { return false; }
+}
+function save() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      read: [...state.read], relics: [...state.relics], awake: state.awake, secret: state.secret,
+      metFigure: state.metFigure, lore: state.lore, muted: state.muted,
+    }));
+  } catch { /* private mode: progress just won't persist */ }
+}
+const hadSave = load();
+
+// ---------------------------------------------------------------------------
+// Plain portfolio: always available, and the fallback when WebGL is missing
+// ---------------------------------------------------------------------------
+function renderPlain() {
+  const el = $('plain');
+  const proj = PROJECTS.map((p) => `
+    <h3>${p.name}</h3>
+    <p class="tag">${p.tagline}</p>
+    ${p.body.map((b) => `<p>${b}</p>`).join('')}
+    <p class="meta">${p.stack.join(' · ')}${p.links.map((l) => ` · <a href="${l.url}" target="_blank" rel="noopener">${l.label}</a>`).join('')}</p>`).join('');
+  const rel = RELICS.map((r) => `<h3>${r.interest}</h3><p>${r.text}</p>`).join('');
+  const contact = [
+    `<a href="${OWNER.github}" target="_blank" rel="noopener">GitHub</a>`,
+    OWNER.email && `<a href="mailto:${OWNER.email}">${OWNER.email}</a>`,
+    OWNER.linkedin && `<a href="${OWNER.linkedin}" target="_blank" rel="noopener">LinkedIn</a>`,
+    OWNER.resume && `<a href="${OWNER.resume}" target="_blank" rel="noopener">Résumé</a>`,
+  ].filter(Boolean).join(' · ');
+  el.innerHTML = `<div class="plain-inner">
+    <header><div class="mem">𐤌</div><div><h1>${OWNER.name.toUpperCase()}</h1><p class="meta">${OWNER.title}</p></div></header>
+    <p>I build machines that think and machines that move. Master's in AI; now in robotics at Evolve Robotics, working on teleoperation. I run my own Linux workstation like a product and fill my evenings with robot arms, local voice assistants and a house that deploys itself.</p>
+    <p>${contact}</p>
+    <h2>Works</h2>${proj}
+    <h2>Interests</h2>${rel}
+    <button class="back" id="plainBack">${webglOK ? '← return to the sanctum' : 'the 3D sanctum needs WebGL, which this browser lacks'}</button>
+  </div>`;
+  $('plainBack').onclick = () => { if (webglOK) showPlain(false); };
+}
+function showPlain(on) {
+  $('plain').hidden = !on;
+  document.body.classList.toggle('plain-mode', on);
+  if (on) { renderPlain(); $('plain').scrollTop = 0; }
+}
+
+const webglOK = (() => {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch { return false; }
+})();
+
+$('toPlain').onclick = () => showPlain(true);
+if (!webglOK) {
+  $('title').hidden = true;
+  showPlain(true);
+  throw new Error('WebGL unavailable: showing plain portfolio');
+}
+
+// ---------------------------------------------------------------------------
+// Renderer, scene, world
+// ---------------------------------------------------------------------------
+const canvas = $('gl');
+const ps1 = new PS1Renderer(canvas, { mobile: isTouch });
+if (reducedMotion) { PS1.enabled.value = 0; ps1.postMat.uniforms.uDither.value = 0; }
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 60);
+const world = buildWorld(scene);
+const rig = new CameraRig(camera, canvas);
+if (import.meta.env.DEV || location.hash === "#debug") window.__dm = { scene, camera, world, rig };
+const hymn = new Hymn();
+hymn.muted = state.muted;
+
+const HOME = { target: new THREE.Vector3(0, 2.0, -3.2), yaw: 0.36, pitch: 0.16, dist: 7.4, fit: true };
+const OPENING = { target: new THREE.Vector3(0, 2.5, -2), yaw: -0.3, pitch: 0.55, dist: 15 };
+rig.pose(OPENING, true);
+
+function resize() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  // portrait phones: pull back so the horseshoe still fits
+  rig.aspectBoost = camera.aspect < 1 ? 1 + (1 - camera.aspect) * 1.1 : 1;
+  camera.fov = camera.aspect < 1 ? 68 : 55;
+  camera.updateProjectionMatrix();
+  ps1.resize(w, h);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Restore world state from the memory card
+for (const p of world.pillars) if (state.read.has(p.id)) p.setRead();
+for (const r of world.relics) if (state.relics.has(r.id)) r.take(0);
+if (state.awake) { world.wake(); world.screen.setAwake(awakeLines()); }
+if (state.secret) world.revealSecret();
+
+// ---------------------------------------------------------------------------
+// HUD
+// ---------------------------------------------------------------------------
+function updateHUD() {
+  const n = state.read.size;
+  $('inscr').textContent = `${n}/${PROJECTS.length}`;
+  $('relicCount').textContent = `${state.relics.size}/${RELICS.length}`;
+  $('inscr').parentElement.classList.toggle('done', n === PROJECTS.length);
+  $('relicCount').parentElement.classList.toggle('done', state.relics.size === RELICS.length);
+  $('objTitle').textContent = state.awake
+    ? (state.relics.size === RELICS.length ? 'SANCTUM COMPLETE' : 'FIND THE RELICS')
+    : 'WAKE THE MACHINE';
+  $('muteBtn').classList.toggle('off', state.muted);
+  const level = 1
+    + (n > 0 || state.relics.size > 0 ? 1 : 0)
+    + (n >= 4 || state.relics.size >= 3 ? 1 : 0)
+    + (state.awake ? 1 : 0);
+  hymn.setLayers(level, state.relics.size >= 5);
+  labels.forEach((l) => l.el.classList.toggle('read', state.read.has(l.pillar.id)));
+}
+
+let hintTimer;
+function hint(text, ms = 6000) {
+  const el = $('hint');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => (el.hidden = true), ms);
+}
+
+let toastTimer;
+function toast(text, ms = 3200) {
+  const el = $('toast');
+  el.textContent = text;
+  el.hidden = false;
+  el.style.animation = 'none';
+  void el.offsetWidth;
+  el.style.animation = '';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), ms);
+}
+
+function flash(amount = 0.8) {
+  const f = $('flash');
+  f.style.transition = 'none';
+  f.style.opacity = amount;
+  void f.offsetWidth;
+  f.style.transition = 'opacity 1.4s ease';
+  f.style.opacity = 0;
+}
+
+// ---------------------------------------------------------------------------
+// Floating labels over pillars
+// ---------------------------------------------------------------------------
+const labels = world.pillars.map((pillar) => {
+  const el = document.createElement('div');
+  el.className = 'wlabel';
+  el.textContent = pillar.proj.name;
+  $('labels').appendChild(el);
+  return { el, pillar };
+});
+const v3 = new THREE.Vector3();
+function updateLabels() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const hide = !$('panel').hidden && w <= 720;
+  for (const l of labels) {
+    v3.copy(l.pillar.top).add(new THREE.Vector3(0, 0.55, 0)).project(camera);
+    const on = !hide && started && v3.z < 1 && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05;
+    l.el.style.opacity = on ? 1 : 0;
+    if (on) {
+      l.el.style.left = `${((v3.x + 1) / 2) * w}px`;
+      l.el.style.top = `${((1 - v3.y) / 2) * h}px`;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Dialogue box with typewriter text
+// ---------------------------------------------------------------------------
+const dialogue = {
+  el: $('dialogue'),
+  text: $('dlText'),
+  name: $('dlName'),
+  next: $('dlNext'),
+  lines: [],
+  i: 0,
+  typing: false,
+  full: '',
+  timer: null,
+  resolve: null,
+  get open() { return !this.el.hidden; },
+  show(lines, name = 'MOHAMMAD') {
+    return new Promise((resolve) => {
+      if (this.resolve) this.resolve();
+      this.lines = lines;
+      this.i = 0;
+      this.resolve = resolve;
+      this.name.textContent = name;
+      this.el.hidden = false;
+      hymn.duck(true);
+      this._type();
+    });
+  },
+  _type() {
+    this.full = this.lines[this.i];
+    this.text.textContent = '';
+    this.typing = true;
+    this.next.classList.remove('ready');
+    let k = 0;
+    clearInterval(this.timer);
+    const chars = [...this.full];
+    this.timer = setInterval(() => {
+      k++;
+      this.text.textContent = chars.slice(0, k).join('');
+      if (k % 2 === 0 && chars[k - 1] !== ' ') hymn.sfx('blip');
+      if (k >= chars.length) this._done();
+    }, reducedMotion ? 1 : 24);
+  },
+  _done() {
+    clearInterval(this.timer);
+    this.text.textContent = this.full;
+    this.typing = false;
+    this.next.classList.add('ready');
+  },
+  advance() {
+    if (!this.open) return;
+    if (this.typing) return this._done();
+    this.i++;
+    if (this.i < this.lines.length) return this._type();
+    this.close();
+  },
+  close() {
+    clearInterval(this.timer);
+    this.el.hidden = true;
+    hymn.duck(false);
+    const r = this.resolve;
+    this.resolve = null;
+    r?.();
+  },
+};
+dialogue.el.addEventListener('click', () => dialogue.advance());
+
+// ---------------------------------------------------------------------------
+// Project panel
+// ---------------------------------------------------------------------------
+let station = 0; // 0 = home, 1..7 = pillars in world order
+let panelOpen = null;
+function openPanel(id) {
+  const p = PROJECTS.find((x) => x.id === id);
+  panelOpen = id;
+  $('pGlyph').textContent = p.glyph;
+  $('pTitle').textContent = p.name;
+  $('pTag').textContent = p.tagline;
+  $('pBody').innerHTML = p.body.map((b) => `<p>${b}</p>`).join('');
+  $('pStack').innerHTML = p.stack.map((s) => `<li>${s}</li>`).join('');
+  $('pLinks').innerHTML = p.links.map((l) => `<a href="${l.url}" target="_blank" rel="noopener">${l.label} ↗</a>`).join('');
+  $('panel').hidden = false;
+  $('panel').scrollTop = 0;
+  hymn.sfx('open');
+  markRead(id);
+}
+function closePanel() {
+  if ($('panel').hidden) return;
+  $('panel').hidden = true;
+  panelOpen = null;
+  hymn.sfx('close');
+  maybeWake();
+}
+$('panelClose').onclick = () => { closePanel(); goHome(); };
+$('pPrev').onclick = () => stepStation(-1);
+$('pNext').onclick = () => stepStation(1);
+
+function markRead(id) {
+  if (state.read.has(id)) return;
+  state.read.add(id);
+  world.pillars.find((p) => p.id === id).setRead();
+  save();
+  updateHUD();
+  const n = state.read.size;
+  if (n < PROJECTS.length) toast(`INSCRIPTION RESTORED · ${n}/${PROJECTS.length}`);
+  else toast('ALL INSCRIPTIONS RESTORED');
+}
+
+// ---------------------------------------------------------------------------
+// Camera stations
+// ---------------------------------------------------------------------------
+// Frame the pillar so the panel doesn't cover it: to the left of a desktop
+// side panel, above a phone's bottom sheet.
+function pillarPose(p) {
+  const pose = poseFacing(p.focus.clone().setY(p.focus.y + 0.6), ARC_CENTER, 4.4, 0.12);
+  if (window.innerWidth > 720) {
+    const right = new THREE.Vector3(Math.cos(pose.yaw), 0, -Math.sin(pose.yaw));
+    pose.target.addScaledVector(right, 1.3);
+  } else {
+    // phone: the sheet covers the bottom; put the hologram in the top third
+    pose.target.copy(p.top).y -= 1.6;
+    pose.dist = 5.5;
+    pose.pitch = 0.05;
+  }
+  return pose;
+}
+function goHome() {
+  station = 0;
+  rig.pose(HOME);
+}
+function goPillar(idx, open = true) {
+  station = idx + 1;
+  const p = world.pillars[idx];
+  rig.pose(pillarPose(p));
+  hymn.sfx('step');
+  if (open) openPanel(p.id);
+}
+function stepStation(dir) {
+  dialogue.open && dialogue.close();
+  const n = world.pillars.length;
+  let s = station + dir;
+  if (s > n) s = 0;
+  if (s < 0) s = n;
+  if (s === 0) { closePanel(); goHome(); } else goPillar(s - 1, true);
+}
+$('prevBtn').onclick = () => stepStation(-1);
+$('nextBtn').onclick = () => stepStation(1);
+$('homeBtn').onclick = () => { closePanel(); dialogue.open && dialogue.close(); goHome(); };
+
+// ---------------------------------------------------------------------------
+// Interactions
+// ---------------------------------------------------------------------------
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+function pick(clientX, clientY) {
+  ndc.set((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(world.interactive, false);
+  return hits.length ? hits[0].object.userData : null;
+}
+
+let figureTaps = [];
+async function talkToFigure() {
+  closePanel();
+  station = 0;
+  rig.pose({ target: world.figureFocus.clone().add(new THREE.Vector3(-0.2, 0.3, -0.3)), yaw: 0.75, pitch: 0.18, dist: 3.0 });
+
+  // triple tap on the hood reveals the hidden glyph
+  const now = performance.now();
+  figureTaps = figureTaps.filter((t) => now - t < 2000);
+  figureTaps.push(now);
+  if (figureTaps.length >= 3 && !state.secret) {
+    figureTaps = [];
+    revealSecret();
+    return;
+  }
+
+  let lines;
+  if (!state.metFigure) {
+    state.metFigure = true;
+    lines = [...INTRO];
+  } else {
+    lines = [...LORE[state.lore % LORE.length]];
+    state.lore++;
+  }
+  const n = state.read.size;
+  if (n === 0) lines.push(HINTS.noneRead);
+  else if (n < PROJECTS.length) lines.push(HINTS.someRead(n, PROJECTS.length));
+  else lines.push(HINTS.allRead(state.relics.size, RELICS.length));
+  save();
+  await dialogue.show(lines);
+}
+
+function focusShrine() {
+  closePanel();
+  station = 0;
+  rig.pose({ target: world.shrineFocus.clone(), yaw: 0.3, pitch: 0.05, dist: 2.3 });
+  setTimeout(() => {
+    if (state.awake && !terminal.booted) terminal.boot();
+    else terminal.open();
+  }, 450);
+}
+
+async function takeRelic(id) {
+  const relic = world.relics.find((r) => r.id === id);
+  closePanel();
+  station = 0;
+  rig.pose(poseFacing(relic.focus, ARC_CENTER, 2.6, 0.2));
+  const fresh = !state.relics.has(id);
+  if (fresh) {
+    state.relics.add(id);
+    relic.take(clock.elapsed);
+    save();
+    updateHUD();
+    hymn.sfx('relic');
+    if (id === 'flight') setTimeout(() => hymn.sfx('brrt'), 400);
+    if (id === 'radio') setTimeout(() => hymn.sfx('static'), 300);
+    if (id === 'controller') setTimeout(() => hymn.sfx('jingle'), 500);
+    toast(`RELIC FOUND · ${relic.data.interest.toUpperCase()} · ${state.relics.size}/${RELICS.length}`);
+  }
+  await dialogue.show([relic.data.text], relic.data.name.toUpperCase());
+  if (fresh && state.relics.size === RELICS.length) allRelics();
+}
+
+function interact(data) {
+  if (!data) return;
+  idleReset();
+  switch (data.kind) {
+    case 'figure': return talkToFigure();
+    case 'pillar': {
+      const idx = world.pillars.findIndex((p) => p.id === data.id);
+      dialogue.open && dialogue.close();
+      return goPillar(idx, true);
+    }
+    case 'shrine': return focusShrine();
+    case 'relic': return takeRelic(data.id);
+  }
+}
+
+canvas.addEventListener('pointerup', (e) => {
+  if (!started || !rig.wasTap()) return;
+  if (dialogue.open) { dialogue.advance(); return; }
+  const hit = pick(e.clientX, e.clientY);
+  if (hit) interact(hit);
+  else if (!$('panel').hidden) { closePanel(); }
+});
+
+// desktop hover feedback
+let hoverAt = 0;
+const parallax = { x: 0, y: 0 };
+canvas.addEventListener('pointermove', (e) => {
+  parallax.x = (e.clientX / window.innerWidth) * 2 - 1;
+  parallax.y = (e.clientY / window.innerHeight) * 2 - 1;
+  if (isTouch || !started) return;
+  const now = performance.now();
+  if (now - hoverAt < 60) return;
+  hoverAt = now;
+  canvas.classList.toggle('hover', !!pick(e.clientX, e.clientY));
+});
+
+// ---------------------------------------------------------------------------
+// Objective: wake the machine
+// ---------------------------------------------------------------------------
+function awakeLines() {
+  return [
+    '> SANCTUM ONLINE', '> OCCUPANT: MOHAMMAD', '> ROLE: ENGINEER',
+    '> FIELD: AI / ROBOTICS', '> STATUS: BUILDING', '', ...PROJECTS.map((p) => `> ${p.id.toUpperCase()} ... OK`), '',
+    '> GITHUB: MOHAMMADA98', '> TYPE help',
+  ];
+}
+
+let waking = false;
+async function maybeWake() {
+  if (state.awake || waking || state.read.size < PROJECTS.length) return;
+  waking = true;
+  goHome();
+  await new Promise((r) => setTimeout(r, 900));
+  hymn.sfx('boot');
+  await new Promise((r) => setTimeout(r, 2200));
+  flash(0.9);
+  state.awake = true;
+  world.wake();
+  world.screen.setAwake(awakeLines());
+  save();
+  updateHUD();
+  toast('THE MACHINE IS AWAKE', 4000);
+  await dialogue.show(FINALE, 'THE MACHINE');
+  waking = false;
+  focusShrine();
+  if (state.relics.size === RELICS.length) setTimeout(allRelics, 500);
+  else setTimeout(() => hint(HINTS.relicTip, 9000), 1500);
+}
+
+async function allRelics() {
+  if (!state.awake) {
+    toast('ALL RELICS FOUND · NOW WAKE THE MACHINE', 4000);
+    return;
+  }
+  if (!state.secret) revealSecret(true);
+}
+
+async function revealSecret(fromRelics = false) {
+  state.secret = true;
+  save();
+  world.revealSecret();
+  flash(0.4);
+  hymn.sfx('relic');
+  rig.pose({ target: new THREE.Vector3(-0.2, 0.2, -0.95), yaw: 0.5, pitch: 0.9, dist: 2.6 });
+  hoodTurn = 1;
+  await dialogue.show(fromRelics
+    ? ['Every relic, found. Every pillar, read.', 'Under the shrine there was always a ninth thing: the letter Mem, 𐤌. Water, in the old script. The first letter of my name.', 'You have seen everything I wanted to show. The rest is a conversation. Find me on GitHub, or wherever you found this page.']
+    : ['You pressed on the hood three times. Persistent.', 'Look down. Under the shrine: 𐤌, Mem. Water, in the old script. The first letter of my name.'],
+  fromRelics ? 'MOHAMMAD' : 'MOHAMMAD');
+  hoodTurn = 0;
+}
+
+// ---------------------------------------------------------------------------
+// Terminal
+// ---------------------------------------------------------------------------
+const terminal = new Terminal({
+  getState: () => ({
+    awake: state.awake, read: state.read.size, relics: state.relics.size,
+    readIds: [...state.read], relicIds: [...state.relics],
+  }),
+  onOpenProject: (id) => goPillar(world.pillars.findIndex((p) => p.id === id), true),
+  onClose: () => {},
+});
+
+// ---------------------------------------------------------------------------
+// Menu
+// ---------------------------------------------------------------------------
+function openMenu() {
+  if (dialogue.open) dialogue.close();
+  $('menuProjects').innerHTML = '';
+  world.pillars.forEach((p, i) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.innerHTML = `<span>${state.read.has(p.id) ? '◆' : '◇'} ${p.proj.name}</span><span class="m-tag">${p.proj.tagline}</span>`;
+    b.onclick = () => { closeMenu(); goPillar(i, true); };
+    li.appendChild(b);
+    $('menuProjects').appendChild(li);
+  });
+  $('menuRelics').innerHTML = RELICS.map((r) => state.relics.has(r.id)
+    ? `<li><button data-relic="${r.id}"><span>◆ ${r.interest}</span><span class="m-tag">${r.name}</span></button></li>`
+    : '<li class="unfound">◇ ??????</li>').join('');
+  $('menuRelics').querySelectorAll('[data-relic]').forEach((b) => (b.onclick = () => { closeMenu(); takeRelic(b.dataset.relic); }));
+  const links = [[`GitHub`, OWNER.github], ['Email', OWNER.email && `mailto:${OWNER.email}`], ['LinkedIn', OWNER.linkedin], ['Résumé', OWNER.resume]].filter(([, u]) => u);
+  $('menuLinks').innerHTML = links.map(([l, u]) => `<li><a href="${u}" target="_blank" rel="noopener"><span>${l}</span><span class="m-tag">↗</span></a></li>`).join('');
+  $('menu').hidden = false;
+  hymn.sfx('open');
+}
+function closeMenu() { $('menu').hidden = true; }
+$('menuBtn').onclick = openMenu;
+$('menuClose').onclick = closeMenu;
+$('openTerm').onclick = () => { closeMenu(); focusShrine(); };
+$('openPlain').onclick = () => { closeMenu(); showPlain(true); };
+$('resetSave').onclick = () => {
+  if (!confirm('Erase the memory card and start over?')) return;
+  localStorage.removeItem(SAVE_KEY);
+  location.reload();
+};
+$('muteBtn').onclick = () => {
+  state.muted = !state.muted;
+  hymn.setMuted(state.muted);
+  save();
+  updateHUD();
+};
+
+// ---------------------------------------------------------------------------
+// Keyboard, Konami code, idle
+// ---------------------------------------------------------------------------
+const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+let konami = [];
+let wire = false;
+window.addEventListener('keydown', (e) => {
+  idleReset();
+  if (!started) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start(); }
+    return;
+  }
+  if (terminal.isOpen) return;
+  konami.push(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+  konami = konami.slice(-KONAMI.length);
+  if (konami.join() === KONAMI.join()) {
+    wire = !wire;
+    world.setWireframe(wire);
+    toast(wire ? 'DEBUG MODE · WIREFRAME' : 'DEBUG MODE OFF');
+    return;
+  }
+  if (dialogue.open && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); dialogue.advance(); return; }
+  if (e.key === 'Escape') {
+    if (!$('menu').hidden) return closeMenu();
+    if (dialogue.open) return dialogue.close();
+    closePanel();
+    goHome();
+    return;
+  }
+  if (!$('menu').hidden) return;
+  if (e.key === 'ArrowRight' || e.key === 'd') stepStation(1);
+  if (e.key === 'ArrowLeft' || e.key === 'a') stepStation(-1);
+  if (e.key === '/' || e.key === '`') { e.preventDefault(); focusShrine(); }
+  if (e.key === 'm') $('muteBtn').click();
+});
+
+let idleSince = performance.now();
+let hoodTurn = 0;
+function idleReset() { idleSince = performance.now(); }
+['pointerdown', 'wheel', 'touchstart'].forEach((ev) => window.addEventListener(ev, idleReset, { passive: true }));
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+let started = false;
+function start() {
+  if (started) return;
+  started = true;
+  hymn.start();
+  if (state.muted) hymn.setMuted(true);
+  $('title').hidden = true;
+  $('hud').hidden = false;
+  $('nav').hidden = false;
+  rig.speed = 0.9; // slow descent into the sanctum
+  rig.pose(HOME);
+  setTimeout(() => (rig.speed = 3.2), 3500);
+  updateHUD();
+  setTimeout(() => {
+    if (!state.metFigure) hint(isTouch ? 'tap the robed figure · drag to look around' : 'click the robed figure · drag to look · arrow keys to travel');
+    else hint(isTouch ? 'tap a pillar to read it' : 'click a pillar · ← → to travel · / for the terminal');
+  }, 3200);
+  if (/Steam Deck|Valve Steam/i.test(navigator.userAgent)) {
+    setTimeout(() => toast('GREETINGS, FELLOW DECK'), 5000);
+  }
+  // iOS: hardware silent switch mutes WebAudio
+  if (/iPhone|iPad/.test(navigator.userAgent)) setTimeout(() => hint('no sound? check the silent switch', 4000), 8000);
+}
+$('start').addEventListener('click', start);
+$('start').addEventListener('touchend', (e) => { e.preventDefault(); start(); });
+if (hadSave) $('memcard').hidden = false;
+
+// ---------------------------------------------------------------------------
+// Loop: render at 30fps, drop internal resolution if the device struggles
+// ---------------------------------------------------------------------------
+const clock = { last: performance.now(), elapsed: 0, acc: 0, slow: 0, frames: 0 };
+const FRAME = 1 / 30;
+const tmpV = new THREE.Vector3();
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (document.hidden) { clock.last = now; return; }
+  const dtReal = Math.min(0.1, (now - clock.last) / 1000);
+  clock.last = now;
+  clock.acc += dtReal;
+  if (clock.acc < FRAME * 0.95) return;
+  const dt = Math.min(0.1, clock.acc);
+  clock.acc = 0;
+  clock.elapsed += dt;
+  const t = clock.elapsed;
+
+  const t0 = performance.now();
+  world.update(t, dt);
+  world.screen.draw(t);
+
+  // idle: after a minute the hood slowly turns to look at you
+  const idle = started && performance.now() - idleSince > 60000;
+  const hood = world.figure.userData.hood;
+  const turn = idle || hoodTurn ? 1 : 0;
+  tmpV.copy(camera.position).sub(world.figure.position);
+  const look = Math.atan2(tmpV.x, tmpV.z) - world.figure.rotation.y;
+  const goal = turn ? THREE.MathUtils.clamp(Math.atan2(Math.sin(look - Math.PI), Math.cos(look - Math.PI)), -1.6, 1.6) : 0;
+  hood.rotation.y += (goal - hood.rotation.y) * dt * 0.6;
+  world.figure.userData.setTyping(!turn);
+
+  rig.update(dt, isTouch || reducedMotion ? null : parallax);
+  if (!started) rig.goal.yaw += dt * 0.04; // slow drift behind the title
+  ps1.render(scene, camera);
+  updateLabels();
+
+  // adaptive resolution
+  const cost = performance.now() - t0;
+  clock.frames++;
+  if (cost > 26) clock.slow++;
+  if (clock.frames >= 60) {
+    if (clock.slow > 20) ps1.degrade();
+    clock.frames = 0;
+    clock.slow = 0;
+  }
+}
+requestAnimationFrame(loop);
+updateHUD();
