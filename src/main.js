@@ -5,7 +5,7 @@ import { buildWorld, ARC_CENTER } from './world.js';
 import { CameraRig, poseFacing } from './camera.js';
 import { Hymn } from './audio.js';
 import { Terminal } from './terminal.js';
-import { OWNER, PROJECTS, RELICS, INTRO, LORE, HINTS, FINALE, BOSS } from './content.js';
+import { OPEN_SOURCE, OWNER, PROJECTS, RELICS, INTRO, LORE, HINTS, FINALE, BOSS } from './content.js';
 import { buildBoss, buildCollapse } from './boss.js';
 import { Fight } from './fight.js';
 
@@ -74,6 +74,7 @@ function renderPlain() {
     <header><div class="mem">𐤌</div><div><h1>${OWNER.name.toUpperCase()}</h1><p class="meta">${OWNER.title}</p></div></header>
     <p>I build machines that think and machines that move. Master's in AI; now in robotics at Evolve Robotics, working on teleoperation. I run my own Linux workstation like a product and fill my evenings with robot arms, local voice assistants and a house that deploys itself.</p>
     <p>${contact}</p>
+    <h2>Open source</h2>${OPEN_SOURCE.map((l) => `<p>${l}</p>`).join('')}
     <h2>Works</h2>${proj}
     <h2>Interests</h2>${rel}
     <button class="back" id="plainBack">${webglOK ? '← return to the sanctum' : 'the 3D sanctum needs WebGL, which this browser lacks'}</button>

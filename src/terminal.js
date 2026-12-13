@@ -1,4 +1,4 @@
-import { OWNER, PROJECTS, RELICS } from './content.js';
+import { OPEN_SOURCE, OWNER, PROJECTS, RELICS } from './content.js';
 
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -110,11 +110,14 @@ export class Terminal {
         '  relics          interests found in the dark',
         '  neofetch        system information',
         '  contact         how to reach me',
+        '  oss             why I build in the open',
         ...(st.bossBeaten ? ['  fight           rematch the Lord of a Thousand Tabs'] : []),
         '  clear           clear the screen',
         '  exit            leave the terminal',
       ].join('\n'),
-      whoami: () => `<span class="w">${OWNER.name}</span>\n${OWNER.title}\nI build machines that think and machines that move. Lately, both.`,
+      whoami: () => `<span class="w">${OWNER.name}</span>\n${OWNER.title}\nI build machines that think and machines that move. Lately, both.\nOpen source by default. (try <b>oss</b>)`,
+      oss: () => OPEN_SOURCE.map(esc).join('\n\n') + `\n\n<span class="dim">read the code: <a href="${OWNER.github}" target="_blank" rel="noopener">${OWNER.github.replace('https://', '')}</a></span>`,
+      foss: () => this.commands().oss(),
       ls: () => PROJECTS.map((p) => `${st.readIds.includes(p.id) ? '◆' : '◇'} ${p.id.padEnd(12)} ${esc(p.tagline)}`).join('\n'),
       cat: (arg) => {
         const p = PROJECTS.find((x) => x.id === arg || x.name.toLowerCase() === (arg || '').toLowerCase());

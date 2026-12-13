@@ -227,7 +227,15 @@ export const INTRO = [
   'The pillars hold my works. The dark holds my obsessions. Touch anything that glows.',
 ];
 
+// Said by the figure, and shown by the `oss` terminal command and the plain view.
+export const OPEN_SOURCE = [
+  'Everything in this room stands on open source. The renderer, the vision models, the arm\'s firmware, the operating system under my hands: people gave those away, and I build on their gift every day.',
+  'So I run Linux, I read the source when something breaks, and I put my own work on GitHub where anyone can take it apart.',
+  'Software you can read is software you can trust, fix and teach with. The best thing I can make is something the next person can build on.',
+];
+
 export const LORE = [
+  OPEN_SOURCE,
   ['I studied artificial intelligence for my master\'s. Now I work in robotics at Evolve Robotics, on teleoperation: a human hand here, a robot hand somewhere else.'],
   ['An agent is a database row, not a process. I realized it at three in the morning and built a company plan around it.'],
   ['The arm on the near pillar was printed layer by layer. It obeys a gamepad. Soon it will learn by watching.'],
@@ -314,6 +322,7 @@ export const BOSS = {
     { threat: 'A brand new side project, perfectly shaped.', options: ['Ask: does it serve the job, Bee AI, or the machine?', 'Buy the domain name.', 'Spend the weekend on a logo.'] },
     { threat: 'You forgot why you opened the terminal.', options: ['Read the last command. Resume.', 'Open a new terminal to think.', 'Customize the prompt.'] },
     { threat: 'The flight sim is right there, and the deadline is tomorrow.', options: ['One sortie after shipping, not before.', 'Cold-start the A-10. It only takes forty minutes.', 'Remap the HOTAS first.'] },
+    { threat: 'You could write your own framework from scratch. It would be better.', options: ['Use the open-source one. Send a patch if it is missing something.', 'Start a framework. Name it after yourself.', 'Fork it and never merge upstream.'] },
     { threat: 'A new model just came out.', options: ['Finish the task with the one you have.', 'Benchmark it right now.', 'Rebuild the whole agent stack around it.'] },
   ],
   victoryBoss: [
