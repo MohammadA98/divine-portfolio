@@ -555,7 +555,7 @@ async function talkToArm() {
   closePanel();
   hymn.sfx('servo');
   await dialogue.show([
-    'That is an SO-101. In my day job I make arms like it follow a human hand from far away.',
+    'An SO-101, like the one on the pillar. I build arms like it to follow a human hand from far away.',
     'This one is teleoperated too. In theory.',
     'Nobody is holding the controller.',
   ]);
