@@ -216,23 +216,34 @@ export class ScreenTexture {
 
 // Glyph on a dark slab, used for the floating tablets above each pillar.
 export function glyphTexture(glyph, label, color = '#39ff8a', carved = false) {
-  const [c, g] = canvas(64, 80);
+  // drawn at 4x and filtered smoothly: these are read up close, at full resolution
+  const W = 256, H = 320;
+  const [c, g] = canvas(W, H);
   if (!carved) {
     g.fillStyle = '#0a0a0a';
-    g.fillRect(0, 0, 64, 80);
+    g.fillRect(0, 0, W, H);
     g.strokeStyle = color;
+    g.lineWidth = 6;
+    g.strokeRect(12, 12, W - 24, H - 24);
+    g.globalAlpha = 0.35;
     g.lineWidth = 2;
-    g.strokeRect(3, 3, 58, 74);
+    g.strokeRect(24, 24, W - 48, H - 48);
+    g.globalAlpha = 1;
   }
   g.fillStyle = color;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = '30px serif';
-  g.fillText(glyph, 32, 32);
-  g.font = 'bold 9px monospace';
-  g.fillText(label.toUpperCase().slice(0, 11), 32, 66);
-  const t = toTexture(c, 1);
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  g.shadowColor = color;
+  g.shadowBlur = carved ? 0 : 14;
+  g.font = '130px serif';
+  g.fillText(glyph, W / 2, 130);
+  g.shadowBlur = carved ? 0 : 6;
+  g.font = 'bold 30px monospace';
+  const name = label.toUpperCase();
+  g.fillText(name.length > 13 ? name.slice(0, 12) + '…' : name, W / 2, 262);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
 

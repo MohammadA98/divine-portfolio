@@ -186,3 +186,5 @@ body.crumbling #redwash { opacity: 1; animation: redpulse 1.4s ease-in-out infin
 @keyframes redpulse { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { body.quake #gl { animation: none; } body.crumbling #redwash { animation: none; } }
 @media (max-width: 720px) { #bossbar { top: calc(160px + env(safe-area-inset-top, 0px)); } }
+
+#plain .done { border: 1px solid var(--green-dim); color: var(--green); padding: 10px 12px; }

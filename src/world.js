@@ -5,15 +5,25 @@ import {
   ScreenTexture, glyphTexture,
 } from './textures.js';
 import { PROJECTS, RELICS } from './content.js';
-import { buildFigure, FIGURE_LAYER } from './figure.js';
+import { buildFigure, FIGURE_LAYER, HAND_LOCAL } from './figure.js';
 import { buildWires, buildScaryArm, buildSocket } from './props.js';
 import { buildRuins } from './ruins.js';
+import { buildRelicModel, RELIC_PLINTH } from './relics.js';
+import { HOME_VIEW, HOME_CAM } from './view.js';
+export { HOME_VIEW, HOME_CAM };
 
 const GREEN = 0x39ff8a;
 const GREEN_DIM = 0x1f8a4c;
 const RED = 0x8a1f1f;
 
 export const ARC_CENTER = new THREE.Vector3(0, 0, -1.5);
+// distance in the floor plane from (x, z) to the home camera's line of sight to the figure
+function sightline(x, z) {
+  const ax = HOME_CAM.x, az = HOME_CAM.z, bx = 0.1, bz = -0.6;
+  const abx = bx - ax, abz = bz - az;
+  const t = Math.max(0, Math.min(1, ((x - ax) * abx + (z - az) * abz) / (abx * abx + abz * abz)));
+  return Math.hypot(x - ax - abx * t, z - az - abz * t);
+}
 const ARC_R = 7.6;
 
 // Deterministic per-position jitter keeps shared seams closed while making
@@ -98,8 +108,8 @@ export function buildWorld(scene) {
     robe: lambert({ map: tex.robe, color: 0xf2f0ea, emissive: 0x4a4a46 }),
     metal: lambert({ map: tex.metal, color: 0x555555 }),
     void: basic({ color: 0x000000 }),
-    holo: basic({ color: GREEN, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
-    holoWire: basic({ color: GREEN, wireframe: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }),
+    holo: new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+    holoWire: new THREE.MeshBasicMaterial({ color: GREEN, wireframe: true, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }),
     red: basic({ color: RED }),
   };
 
@@ -107,9 +117,9 @@ export function buildWorld(scene) {
   scene.fog = new THREE.Fog(0x000000, 7, 28);
 
   // ---- light: one hard key from the upper left, as in the photograph -------
-  scene.add(new THREE.AmbientLight(0xffffff, 0.08));
-  scene.add(new THREE.HemisphereLight(0xb4b4bc, 0x3a3630, 1.1));
-  const key = new THREE.DirectionalLight(0xfff8ee, 2.4);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.16));
+  scene.add(new THREE.HemisphereLight(0xc4c4cc, 0x4a4640, 1.35));
+  const key = new THREE.DirectionalLight(0xfff8ee, 2.9);
   key.position.set(-4, 8, 7); // upper left, slightly behind the viewer so the robe catches it
   scene.add(key);
   const rim = new THREE.DirectionalLight(0x9aa0a8, 0.35);
@@ -161,7 +171,7 @@ export function buildWorld(scene) {
       const x = Math.sin(a) * r;
       const z = -1.5 + Math.cos(a) * r;
       // keep the walkway between camera and shrine clear
-      if (z > -0.5 && x > -1.4 && x < 5) {
+      if (sightline(x, z) < 1.6) {
         // keep the camera's sightline clear: park the skipped instance below the floor
         // (an unset instance keeps an identity matrix and becomes a 2 m rock at the origin)
         inst.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, -50, 0));
@@ -205,11 +215,23 @@ export function buildWorld(scene) {
 
   // ---- the robed figure (Mohammad): high detail, full resolution ------------
   const figure = new THREE.Group();
-  figure.position.set(0.25, 0, -0.3);
-  figure.rotation.y = 0.18;
+  // turn the photographed figure to face the home camera, then slide it so the
+  // fingertips land on the keyboard
+  {
+    const hands = new THREE.Vector3(0.04, 0, -1.02);
+    const p = new THREE.Vector3(0.1, 0, -0.5);
+    for (let k = 0; k < 4; k++) {
+      const yaw = Math.atan2(HOME_CAM.x - p.x, HOME_CAM.z - p.z);
+      const off = HAND_LOCAL.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+      p.set(hands.x - off.x, 0, hands.z - off.z);
+      figure.rotation.y = yaw;
+    }
+    figure.position.copy(p);
+  }
   const fig = buildFigure();
   figure.add(fig.group);
-  const figShadow = blobShadow(0.85);
+  const figShadow = blobShadow(0.75);
+  figShadow.position.x = 0.1;
   figure.add(figShadow);
   scene.add(figure);
   fig.group.traverse((o) => {
@@ -269,9 +291,14 @@ export function buildWorld(scene) {
     // the hologram that floats above
     const holo = buildHologram(id, mats);
     holo.position.y = 0.35 + h + 0.75;
+    holo.scale.setScalar(1.35);
+    // icons draw in the full-resolution pass so they stay legible
+    holo.traverse((o) => o.layers.set(FIGURE_LAYER));
     g.add(holo);
     // tablet facing the sanctum
-    const tablet = mesh(new THREE.PlaneGeometry(0.42, 0.52), new THREE.MeshBasicMaterial({ map: glyphTexture(proj.glyph, proj.name) }), 0, 1.35, 0.44);
+    const tablet = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.7), new THREE.MeshBasicMaterial({ map: glyphTexture(proj.glyph, proj.name) }));
+    tablet.position.set(0, 1.4, 0.45);
+    tablet.layers.set(FIGURE_LAYER);
     g.add(tablet);
     const sh = blobShadow(1.0);
     g.add(sh);
@@ -372,18 +399,20 @@ export function buildWorld(scene) {
     };
   });
 
-  // ---- the hollow on the shrine, the cables, the arm ---------------------------
-  const socket = buildSocket(scene, new THREE.Vector3(0.12, 2.3, -1.85), RELICS.length);
+  // ---- the hollow in the rock, the cables, the arm ---------------------------
+  const socketPos = new THREE.Vector3(-0.55, 2.55, -1.82);
+  const socket = buildSocket(scene, socketPos, RELICS.length, new THREE.Euler(Math.PI / 2 - 0.12, Math.atan2(HOME_CAM.x - socketPos.x, HOME_CAM.z - socketPos.z) * 0.6, 0, 'YXZ'));
   socket.parts.forEach((m) => interactive.push(m));
   updaters.push((t, dt) => socket.update(t, dt));
-  const armBase = new THREE.Vector3(1.15, 0, -0.62);
+  // far enough from the figure that no pose of the arm can reach its hood
+  const armBase = new THREE.Vector3(2.1, 0, -1.1);
   // the ancient place around it all; built before the cables so they can run through it
-  const home = new THREE.Vector3(2.6, 0, 3.7);
+  const home = HOME_CAM.clone().setY(0);
   const ruins = buildRuins(scene, {
     avoid: [
       ...pillars.map((p) => ({ x: p.group.position.x, z: p.group.position.z, r: 1.4 })),
       ...relics.map((r) => ({ x: r.group.position.x, z: r.group.position.z, r: 1.6 })),
-      { x: armBase.x, z: armBase.z, r: 0.8 }, { x: 1.0, z: -1.5, r: 0.8 },
+      { x: armBase.x, z: armBase.z, r: 0.8 }, { x: 1.25, z: -1.9, r: 0.8 },
       { x: -0.25, z: -2.0, r: 1.5 }, { x: 0.25, z: -0.3, r: 1.0 },
       { x: 5.2, z: -10.5, r: 1.2 }, { x: 10.5, z: 1.8, r: 1.2 },
     ],
@@ -397,7 +426,7 @@ export function buildWorld(scene) {
   buildWires(scene, { shrine: new THREE.Vector3(-0.2, 0, -1.6), pillars, relics, armBase, anchors: ruins.anchors });
   // the arm's workbench: a stone slab with a circuit board and a robotic hand it is assembling
   const bench = new THREE.Group();
-  bench.position.set(1.0, 0, -1.5);
+  bench.position.set(1.25, 0, -1.9);
   bench.rotation.y = -0.35;
   const slab = mesh(roughen(new THREE.BoxGeometry(0.62, 0.78, 0.48, 2, 2, 2), 0.03, 17), mats.stone, 0, 0.39, 0);
   const pcbMat = lambert({ color: 0x0f3a22, emissive: 0x06200f });
@@ -494,6 +523,7 @@ export function buildWorld(scene) {
       alarm = on;
       screen.setAlarm(on);
       mscreen.material.color.setHex(on ? 0xff2020 : awake ? GREEN : GREEN_DIM);
+      fig.material.emissive.setHex(on ? 0xffa0a0 : 0xffffff);
       screenLight.color.setHex(on ? 0xff2020 : GREEN);
       screenLight.intensity = on ? 4 : awake ? 3 : 0;
     },
@@ -502,7 +532,8 @@ export function buildWorld(scene) {
     figure,
     screen,
     shrineFocus: new THREE.Vector3(-0.22, 1.5, -1.45),
-    figureFocus: new THREE.Vector3(0.25, 1.0, -0.35),
+    figureFocus: figure.position.clone().setY(1.0),
+    figureMaterial: fig.material,
     wake() {
       awake = true;
       screenLight.intensity = 3;
@@ -726,215 +757,14 @@ function buildHologram(id, mats) {
 // Relics: each interest as a small low-poly offering in the dark
 // ---------------------------------------------------------------------------
 function buildRelic(id, sharedMats) {
-  // relics sit far from the key light; give them a faint self-glow so they
-  // read in close-up without adding per-relic lights
-  const mats = {
-    ...sharedMats,
-    stoneLight: lambert({ map: sharedMats.stoneLight.map, color: 0xd8d4cc, emissive: 0xd0ccc4, emissiveMap: sharedMats.stoneLight.map, side: THREE.DoubleSide }),
-    metal: lambert({ map: sharedMats.metal.map, color: 0x888888, emissive: 0x9a9aa0 }),
-  };
+  // a stone plinth in the world, and the detailed model (full resolution) on top
   const g = new THREE.Group();
-  const greenMat = () => basic({ color: 0x1a1a1a });
-  let onTake = null;
-  let animate = null;
-  const plinth = mesh(roughen(new THREE.BoxGeometry(0.7, 0.25, 0.7, 2, 1, 2), 0.05, id.length * 3), mats.stoneLight, 0, 0.12, 0);
-  switch (id) {
-    case 'server': {
-      const rack = mesh(new THREE.BoxGeometry(0.5, 0.75, 0.4), mats.metal, 0, 0.62, 0);
-      const leds = [];
-      for (let k = 0; k < 3; k++) {
-        const led = mesh(new THREE.BoxGeometry(0.05, 0.03, 0.01), greenMat(), -0.15 + k * 0.08, 0.85 - k * 0.0, 0.205);
-        leds.push(led);
-        for (let r = 1; r < 3; r++) {
-          const l2 = mesh(new THREE.BoxGeometry(0.05, 0.03, 0.01), greenMat(), -0.15 + k * 0.08, 0.85 - r * 0.2, 0.205);
-          leds.push(l2);
-        }
-      }
-      g.add(plinth, rack, ...leds);
-      let on = false;
-      onTake = () => (on = true);
-      animate = (t) => {
-        if (!on) return;
-        leds.forEach((l, k) => l.material.color.setHex(Math.sin(t * 8 + k * 1.7) > 0 ? 0x39ff8a : 0x0f2f1d));
-      };
-      break;
-    }
-    case 'gears': {
-      // brass lamp that lights itself: automation anticipates you
-      const body = mesh(new THREE.SphereGeometry(0.16, 8, 6), lambert({ color: 0x8a7a4a }), 0, 0.42, 0);
-      body.scale.set(1.5, 0.7, 1);
-      const spout = mesh(new THREE.ConeGeometry(0.05, 0.25, 6), lambert({ color: 0x8a7a4a }), 0.25, 0.46, 0);
-      spout.rotation.z = -1.2;
-      const flame = mesh(new THREE.ConeGeometry(0.04, 0.12, 5), basic({ color: 0x39ff8a, transparent: true, opacity: 0 }), 0.36, 0.56, 0);
-      const cog = mesh(new THREE.TorusGeometry(0.14, 0.03, 4, 10), mats.metal, -0.05, 0.42, -0.25);
-      g.add(plinth, body, spout, flame, cog);
-      let lit = false;
-      onTake = () => (lit = true);
-      animate = (t) => {
-        cog.rotation.z = t * (lit ? 3 : 0.4);
-        flame.material.opacity = lit ? 0.8 + Math.sin(t * 17) * 0.2 : 0;
-        flame.scale.y = 1 + Math.sin(t * 13) * 0.2;
-      };
-      break;
-    }
-    case 'vr': {
-      const neck = mesh(new THREE.CylinderGeometry(0.1, 0.16, 0.25, 8), mats.stoneLight, 0, 0.38, 0);
-      const head = new THREE.Group();
-      head.position.y = 0.68;
-      const skull = mesh(roughen(new THREE.SphereGeometry(0.18, 8, 6), 0.03, 4), mats.stoneLight);
-      skull.scale.set(0.9, 1.15, 1);
-      const visor = mesh(new THREE.BoxGeometry(0.3, 0.12, 0.14), mats.metal, 0, 0.03, 0.14);
-      const lens = mesh(new THREE.PlaneGeometry(0.22, 0.05), greenMat(), 0, 0.03, 0.212);
-      const strap = mesh(new THREE.TorusGeometry(0.19, 0.02, 4, 12), mats.metal, 0, 0.03, 0);
-      strap.rotation.x = Math.PI / 2;
-      head.add(skull, visor, lens, strap);
-      // two ring controllers resting on the plinth
-      const ctrls = [-1, 1].map((sx) => {
-        const c = new THREE.Group();
-        c.position.set(sx * 0.24, 0.3, 0.12);
-        const ringC = mesh(new THREE.TorusGeometry(0.06, 0.012, 4, 10), mats.metal);
-        ringC.rotation.x = Math.PI / 2 - 0.4;
-        const handle = mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.1, 6), mats.metal, 0, -0.05, -0.02);
-        handle.rotation.x = 0.4;
-        c.add(ringC, handle);
-        return c;
-      });
-      g.add(plinth, neck, head, ...ctrls);
-      let on = false;
-      onTake = () => { on = true; lens.material.color.setHex(0x39ff8a); };
-      animate = (t) => (head.rotation.y = Math.sin(t * 0.7) * (on ? 0.9 : 0.15));
-      break;
-    }
-    case 'radio': {
-      const box = mesh(new THREE.BoxGeometry(0.28, 0.14, 0.1), lambert({ color: 0xdddddd }), 0, 0.32, 0);
-      const screen = mesh(new THREE.PlaneGeometry(0.1, 0.06), basic({ color: 0x8a4a00 }), -0.04, 0.33, 0.051);
-      const whip = mesh(new THREE.CylinderGeometry(0.006, 0.012, 1.2, 4), mats.metal, 0.11, 0.95, 0);
-      const tip = mesh(new THREE.SphereGeometry(0.03, 6, 4), greenMat(), 0.11, 1.56, 0);
-      g.add(plinth, box, screen, whip, tip);
-      let on = false;
-      onTake = () => (on = true);
-      animate = (t) => {
-        tip.material.color.setHex(on && Math.sin(t * 12) > 0.3 ? 0x39ff8a : 0x1a1a1a);
-        whip.rotation.z = Math.sin(t * 1.1) * 0.03;
-      };
-      break;
-    }
-    case 'printer': {
-      const frameMat = mats.metal;
-      const legs = [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]].map(([x, z]) => mesh(new THREE.BoxGeometry(0.04, 0.9, 0.04), frameMat, x, 0.7, z));
-      const top = mesh(new THREE.BoxGeometry(0.7, 0.04, 0.04), frameMat, 0, 1.15, 0);
-      const head = mesh(new THREE.BoxGeometry(0.08, 0.1, 0.08), frameMat, 0, 1.05, 0);
-      const nozzle = mesh(new THREE.ConeGeometry(0.025, 0.06, 4), basic({ color: 0x8a1f1f }), 0, 0.97, 0);
-      nozzle.rotation.x = Math.PI;
-      const amphora = mesh(
-        new THREE.LatheGeometry([[0.0, 0], [0.12, 0.01], [0.18, 0.12], [0.16, 0.25], [0.09, 0.32], [0.08, 0.38]].map(([r, y]) => new THREE.Vector2(r, y)), 10),
-        mats.stoneLight, 0, 0.25, 0
-      );
-      g.add(plinth, ...legs, top, head, nozzle, amphora);
-      let layers = 0.55;
-      amphora.scale.y = layers;
-      onTake = () => (layers = 1);
-      animate = (t) => {
-        head.position.x = Math.sin(t * 3) * 0.12;
-        nozzle.position.x = head.position.x;
-        amphora.scale.y += (layers - amphora.scale.y) * 0.02;
-      };
-      break;
-    }
-    case 'circuit': {
-      const tablet = mesh(roughen(new THREE.BoxGeometry(0.7, 0.9, 0.12, 2, 2, 1), 0.04, 8), mats.stoneLight, 0, 0.7, 0);
-      tablet.rotation.x = -0.15;
-      const c = document.createElement('canvas');
-      c.width = 64; c.height = 48;
-      const cg = c.getContext('2d');
-      const ctex = new THREE.CanvasTexture(c);
-      ctex.magFilter = ctex.minFilter = THREE.NearestFilter;
-      const scope = mesh(new THREE.PlaneGeometry(0.5, 0.36), new THREE.MeshBasicMaterial({ map: ctex }), 0, 0.75, 0.075);
-      scope.rotation.x = -0.15;
-      g.add(plinth, tablet, scope);
-      let wave = 0;
-      onTake = () => (wave = 1);
-      let last = 0;
-      animate = (t) => {
-        if (t - last < 0.1) return;
-        last = t;
-        if (wave) wave = 1 + (Math.floor(t / 2) % 3);
-        cg.fillStyle = '#041008';
-        cg.fillRect(0, 0, 64, 48);
-        cg.strokeStyle = wave ? '#39ff8a' : '#1f8a4c';
-        cg.beginPath();
-        for (let x = 0; x < 64; x++) {
-          const ph = x / 10 + t * 4;
-          let y = Math.sin(ph);
-          if (wave === 2) y = Math.sign(y);
-          if (wave === 3) y = ((ph / Math.PI) % 2) - 1;
-          cg.lineTo(x, 24 - y * 14);
-        }
-        cg.stroke();
-        ctex.needsUpdate = true;
-      };
-      break;
-    }
-    case 'flight': {
-      // a HOTAS stick half-buried in sand
-      const mound = mesh(new THREE.SphereGeometry(0.45, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), lambert({ color: 0xbbb6aa }), 0, 0, 0);
-      mound.scale.y = 0.4;
-      const stick = mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.8, 6), mats.metal, 0, 0.45, 0);
-      stick.rotation.z = 0.25;
-      const grip = mesh(new THREE.BoxGeometry(0.12, 0.22, 0.1), mats.metal, 0.1, 0.9, 0);
-      grip.rotation.z = 0.25;
-      const hat = mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), basic({ color: 0x8a1f1f }), 0.12, 1.02, 0.04);
-      g.add(mound, stick, grip, hat);
-      const plane = new THREE.Group();
-      const fus = mesh(new THREE.BoxGeometry(0.2, 0.15, 1.6), mats.void);
-      const wing = mesh(new THREE.BoxGeometry(2.6, 0.04, 0.35), mats.void, 0, 0, 0.1);
-      const tail = mesh(new THREE.BoxGeometry(0.9, 0.04, 0.2), mats.void, 0, 0.1, 0.7);
-      const eng = [-0.35, 0.35].map((x) => mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.4, 6), mats.void, x, 0.18, 0.45));
-      eng.forEach((e) => (e.rotation.x = Math.PI / 2));
-      plane.add(fus, wing, tail, ...eng);
-      plane.visible = false;
-      g.add(plane);
-      let start = -1;
-      onTake = () => (start = 0);
-      animate = (t, since) => {
-        if (since < 0 || since > 4) { plane.visible = false; return; }
-        plane.visible = true;
-        plane.position.set(-12 + since * 7, 6, -4 + since * 2);
-        plane.rotation.y = Math.PI / 2 + 0.3;
-      };
-      break;
-    }
-    case 'baofeng': {
-      // a handheld transceiver standing on its plinth, rubber-duck antenna up
-      const bodyMat = lambert({ color: 0x1c1c1c, emissive: 0x111111 });
-      const radio = mesh(new THREE.BoxGeometry(0.2, 0.42, 0.1), bodyMat, 0, 0.47, 0);
-      const lcd = mesh(new THREE.PlaneGeometry(0.13, 0.06), greenMat(), 0, 0.58, 0.051);
-      const keys = mesh(new THREE.PlaneGeometry(0.13, 0.12), basic({ color: 0x3a3a3a }), 0, 0.43, 0.051);
-      const grille = mesh(new THREE.PlaneGeometry(0.13, 0.06), basic({ color: 0x0a0a0a }), 0, 0.33, 0.051);
-      const duck = mesh(new THREE.CylinderGeometry(0.015, 0.022, 0.34, 5), bodyMat, -0.05, 0.85, 0);
-      const knob = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.05, 6), mats.metal, 0.05, 0.7, 0);
-      const ptt = mesh(new THREE.BoxGeometry(0.015, 0.08, 0.04), basic({ color: 0x8a1f1f }), -0.108, 0.52, 0);
-      const led = mesh(new THREE.BoxGeometry(0.02, 0.012, 0.012), greenMat(), 0.05, 0.69, 0.04);
-      g.add(plinth, radio, lcd, keys, grille, duck, knob, ptt, led);
-      let on = false;
-      onTake = () => { on = true; lcd.material.color.setHex(0xd8701e); };
-      animate = (t) => {
-        led.material.color.setHex(on && Math.sin(t * 6) > 0.5 ? 0xff3b3b : on ? 0x1f8a4c : 0x1a1a1a);
-        lcd.material.color.setHex(on ? (Math.floor(t * 2) % 7 === 0 ? 0x39ff8a : 0xd8701e) : 0x1a1a1a);
-      };
-      break;
-    }
-    case 'controller': {
-      const slab = mesh(roughen(new THREE.BoxGeometry(0.9, 0.3, 0.55, 2, 1, 2), 0.04, 3), mats.stoneLight, 0, 0.15, 0);
-      const pad = mesh(new THREE.BoxGeometry(0.3, 0.06, 0.16), lambert({ color: 0xe0e0e0 }), -0.15, 0.33, 0);
-      const handles = [-1, 1].map((sx) => mesh(new THREE.SphereGeometry(0.06, 6, 4), lambert({ color: 0xe0e0e0 }), -0.15 + sx * 0.13, 0.32, 0.06));
-      const deck = mesh(new THREE.BoxGeometry(0.4, 0.04, 0.16), lambert({ color: 0x222222 }), 0.2, 0.33, -0.05);
-      const deckScreen = mesh(new THREE.PlaneGeometry(0.2, 0.11), greenMat(), 0.2, 0.352, -0.05);
-      deckScreen.rotation.x = -Math.PI / 2;
-      g.add(slab, pad, ...handles, deck, deckScreen);
-      onTake = () => deckScreen.material.color.setHex(0x39ff8a);
-      break;
-    }
-  }
+  const stone = lambert({ map: sharedMats.stoneLight.map, color: 0xd8d4cc, emissive: 0x8a8680, emissiveMap: sharedMats.stoneLight.map });
+  const onPlinth = RELIC_PLINTH[id] !== 0;
+  if (onPlinth) g.add(mesh(roughen(new THREE.BoxGeometry(0.75, 0.25, 0.75, 2, 1, 2), 0.05, id.length * 3), stone, 0, 0.125, 0));
+  const { model, onTake, animate } = buildRelicModel(id, sharedMats.stoneLight);
+  model.position.y = onPlinth ? 0.25 : 0;
+  model.rotation.y = Math.PI; // the models face +z; turn them toward the sanctum
+  g.add(model);
   return { group: g, onTake, animate };
 }

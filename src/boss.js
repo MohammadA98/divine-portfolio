@@ -213,6 +213,7 @@ export function buildCollapse(scene, { pillars, fog, keyLight, sfx }) {
   scene.add(alarm);
 
   const baseFog = fog.color.clone();
+  const baseNear = fog.near;
   const baseKey = keyLight.color.clone();
   const red = new THREE.Color(0x2a0303);
   let level = 0, target = 0, spawnT = 0, slot = 0;
@@ -238,16 +239,18 @@ export function buildCollapse(scene, { pillars, fog, keyLight, sfx }) {
     start() { target = 1; tilts.forEach((tl) => { tl.gx = (Math.random() - 0.5) * 0.12; tl.gz = (Math.random() - 0.5) * 0.12; }); },
     stop() { target = 0; tilts.forEach((tl) => { tl.gx = tl.gz = 0; }); },
     update(t, dt) {
-      level += (target - level) * Math.min(1, dt * 0.8);
+      // rises over a second or two; clears fast once the boss is aligned
+      level += (target - level) * Math.min(1, dt * (target ? 0.8 : 3));
       fog.color.copy(baseFog).lerp(red, level);
-      fog.near = 6 - level * 2;
+      fog.near = baseNear - level * 2;
       keyLight.color.copy(baseKey).lerp(new THREE.Color(0xff6a5a), level * 0.6);
       alarm.intensity = level * (2 + Math.sin(t * 7) * 1.6);
       // pillars sway and lean
       pillars.forEach((pl, i) => {
         const tl = tilts[i];
-        tl.x += (tl.gx - tl.x) * dt * 0.5;
-        tl.z += (tl.gz - tl.z) * dt * 0.5;
+        const k = Math.min(1, dt * (target ? 0.5 : 3));
+        tl.x += (tl.gx - tl.x) * k;
+        tl.z += (tl.gz - tl.z) * k;
         pl.group.rotation.x = tl.x + Math.sin(t * 17 + i) * 0.012 * level;
         pl.group.rotation.z = tl.z + Math.cos(t * 13 + i * 2) * 0.012 * level;
       });
@@ -260,7 +263,16 @@ export function buildCollapse(scene, { pillars, fog, keyLight, sfx }) {
       }
       for (let i = 0; i < N; i++) {
         const r = R[i];
-        if (r.live && !r.landed) {
+        if (r.live && target === 0) {
+          // the sanctum heals: every stone lifts and dissolves like ash
+          r.p.y += dt * (0.6 + r.s * 2);
+          r.rot.x += dt;
+          r.s *= Math.max(0, 1 - dt * 1.4);
+          if (r.s < 0.01) {
+            r.live = false;
+            r.p.set(0, -50, 0);
+          }
+        } else if (r.live && !r.landed) {
           r.v.y -= 14 * dt;
           r.p.addScaledVector(r.v, dt);
           r.rot.x += r.spin * dt;
@@ -276,8 +288,6 @@ export function buildCollapse(scene, { pillars, fog, keyLight, sfx }) {
             }
           }
         }
-        // settled rubble sinks away slowly once the shaking stops
-        if (r.landed && target === 0) r.p.y -= dt * 0.05;
         q.setFromEuler(r.rot);
         sc.setScalar(r.s);
         m4.compose(r.p, q, sc);

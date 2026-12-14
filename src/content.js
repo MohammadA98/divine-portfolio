@@ -251,9 +251,9 @@ export const HINTS = {
   someRead: (n, total) => `${n} of ${total} inscriptions restored. The machine stirs. Read the rest and it will wake.`,
   allRead: (relics, total) => relics < total
     ? `The machine is awake. If you are the curious kind, ${total - relics} relics still hide in the dark. Turn around.`
-    : 'Every relic found. The hollow on top of the shrine is waiting. I would brace myself.',
+    : 'Every relic found. The hollow in the rock above the shrine is waiting. I would brace myself.',
   relicTip: 'Something is buried in the sand behind you. The Warthog does not stay quiet when touched.',
-  socketTip: 'Nine relics. Nine obsessions. There is a hollow on top of the shrine. Put them together and see what wakes up.',
+  socketTip: 'Nine relics. Nine obsessions. There is a hollow in the rock above the shrine. Put them together and see what wakes up.',
 };
 
 export const FINALE = [
@@ -273,7 +273,7 @@ export const BOSS = {
   hp: 9,
   focus: 3,
   socketEmpty: [
-    'A circular hollow, cut into the top of the shrine. Nine notches around the rim.',
+    'A circular hollow, cut into the rock above the shrine. Nine notches around the rim.',
     'Each notch is shaped like something you might find in the dark.',
   ],
   socketReady: [

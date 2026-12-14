@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lambert, basic } from './ps1.js';
 import { rng } from './textures.js';
 import { floorHeight } from './ruins.js';
+import { HOME_CAM } from './view.js';
 
 const WIRE_COLORS = ['#b8322a', '#d9a400', '#2f62c9', '#2a9a52', '#d8701e', '#dcdcdc', '#141414', '#7d3aa0'];
 
@@ -98,7 +99,7 @@ export function buildWires(scene, { shrine, pillars, relics, armBase, anchors = 
     const x = Math.sin(a) * r;
     const z = -1.5 + Math.cos(a) * r;
     const endY = 1.2 + rand() * 2.5;
-    if (Math.hypot(x - 2.6, z - 3.7) < 3.5) continue; // not in the viewer's face
+    if (Math.hypot(x - HOME_CAM.x, z - HOME_CAM.z) < 3.5) continue; // not in the viewer's face
     cable([
       new THREE.Vector3(x + (rand() - 0.5) * 2, 14, z + (rand() - 0.5) * 2),
       new THREE.Vector3(x + (rand() - 0.5) * 0.6, endY + 3, z + (rand() - 0.5) * 0.6),
@@ -286,14 +287,14 @@ export function buildScaryArm(scene, { base, target }) {
         state.notice = 0.0001;
         sfx?.('servo');
       }
-      // wrist hovers up and behind the hood so the tool (0.67 long at 2.55 rad) touches its crown
+      // wrist hovers over the bench so the tool (0.67 long at 2.55 rad) touches the work
       let goalYaw = homeYaw, gx = reach - 0.37, gy = target.y + 0.56, gTool = 2.55;
       if (state.notice > 0) {
         state.notice += dt;
         const camRel = camera.position.clone().sub(base);
         goalYaw = Math.atan2(-camRel.z, camRel.x);
-        gx = 0.75;
-        gy = 1.55;
+        gx = 0.6;
+        gy = 1.9; // rear up high to stare, well above anything nearby
         gTool = Math.PI / 2 - 0.15; // point at you
         if (state.notice > 2.6) {
           state.notice = 0;
@@ -352,13 +353,14 @@ export function buildScaryArm(scene, { base, target }) {
 }
 
 // ---------------------------------------------------------------------------
-// The socket: a circular hollow on top of the shrine with nine slots
+// The socket: a circular hollow in the rock above the shrine with nine slots
 // ---------------------------------------------------------------------------
-export function buildSocket(scene, pos, count) {
+export function buildSocket(scene, pos, count, rot) {
   const g = new THREE.Group();
   g.position.copy(pos);
+  if (rot) g.rotation.copy(rot);
   scene.add(g);
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.46, 0.16, 18), lambert({ color: 0xcfcac0 }));
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.46, 0.16, 18), lambert({ color: 0xcfc9bf, emissive: 0x1a1a18 }));
   const hole = new THREE.Mesh(new THREE.CircleGeometry(0.27, 18), basic({ color: 0x000000 }));
   hole.rotation.x = -Math.PI / 2;
   hole.position.y = 0.082;
@@ -387,7 +389,13 @@ export function buildSocket(scene, pos, count) {
   g.add(hit);
   parts.push(hit);
 
-  let found = 0, ready = false, filled = false, flying = [];
+  // a pillar of light over the hollow while it waits for the relics
+  const beaconMat = basic({ color: 0x39ff8a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 9, 16, 1, true), beaconMat);
+  beacon.position.set(pos.x, pos.y + 4.5, pos.z);
+  scene.add(beacon);
+  let found = 0, ready = false, filled = false, flying = [], seated = 0;
+  const flashes = gems.map(() => 0);
   return {
     parts,
     position: pos,
@@ -395,29 +403,36 @@ export function buildSocket(scene, pos, count) {
       found = n;
       ready = isReady;
       filled = isFilled;
-      gems.forEach((m, i) => m.material.color.setHex(i < n ? 0x39ff8a : 0x241010));
+      // a slot lights only once its relic has been set into it
+      if (!isFilled) seated = 0;
+      gems.forEach((m, i) => m.material.color.setHex(isFilled || i < seated ? 0x39ff8a : 0x241010));
     },
     // relic lights spiral in from their resting places
-    insert(froms, onDone) {
+    insert(froms, onDone, onSlot) {
+      this._slot = onSlot;
+      seated = 0;
       const mat = basic({ color: 0x9effc4, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
       flying = froms.map((f, i) => {
         const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), mat);
         m.position.copy(f);
         scene.add(m);
-        return { m, from: f.clone(), delay: i * 0.25, t: 0 };
+        return { m, from: f.clone(), delay: i * 0.45, t: 0, landed: false, slot: i };
       });
       this._done = onDone;
     },
     update(t, dt) {
       gems.forEach((m, i) => {
         m.rotation.y = t * 2 + i;
-        m.position.y = 0.1 + (i < found ? Math.sin(t * 3 + i) * 0.01 : 0);
+        flashes[i] = Math.max(0, flashes[i] - dt * 2);
+        m.scale.setScalar(1 + flashes[i] * 2.5);
+        m.position.y = 0.1 + (i < seated ? Math.sin(t * 3 + i) * 0.01 : 0);
       });
+      beaconMat.opacity = ready && !filled && !flying.length ? 0.07 + Math.sin(t * 2.5) * 0.04 : 0;
       glowMat.opacity = ready && !filled ? 0.35 + Math.sin(t * 4) * 0.3 : 0;
       coreMat.opacity = filled ? 0.5 + Math.sin(t * 10) * 0.3 : 0;
       if (flying.length) {
         let all = true;
-        const end = pos.clone().setY(pos.y + 0.12);
+        const end = g.localToWorld(new THREE.Vector3(0, 0.12, 0));
         for (const f of flying) {
           f.t += dt;
           const u = THREE.MathUtils.clamp((f.t - f.delay) / 2.2, 0, 1);
@@ -430,6 +445,14 @@ export function buildSocket(scene, pos, count) {
           f.m.position.copy(a.lerp(b, e));
           f.m.rotation.y = t * 6;
           f.m.visible = u < 1;
+          if (u >= 1 && !f.landed) {
+            // this relic is home: light its notch
+            f.landed = true;
+            seated++;
+            gems[f.slot].material.color.setHex(0x39ff8a);
+            flashes[f.slot] = 1;
+            this._slot?.(f.slot, seated);
+          }
         }
         if (all) {
           flying.forEach((f) => scene.remove(f.m));

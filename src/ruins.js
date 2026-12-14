@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lambert, basic } from './ps1.js';
+import { buildJunk } from './junk.js';
 import { rng, marbleTexture, runeSheetTexture, runeCircleTexture, beamTexture, poolTexture } from './textures.js';
 
 // The ancient place around the sanctum: a cracked marble floor half-swallowed
@@ -277,6 +278,10 @@ export function buildRuins(scene, { avoid = [], lanes = [] }) {
     return mesh;
   });
   updaters.push((t) => runeMats.forEach((m, k) => (m.opacity = 0.55 + Math.sin(t * 1.1 + k * 2) * 0.25)));
+
+  // ---- heaps of dead technology, still glowing -----------------------------------
+  const junk = buildJunk(scene, { place, rand, floorHeight, anchors });
+  updaters.push((t, dt) => junk.update(t, dt));
 
   // ---- merge and add the stone ----------------------------------------------------
   const solid = [];

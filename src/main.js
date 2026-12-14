@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import { PS1Renderer, PS1 } from './ps1.js';
-import { buildWorld, ARC_CENTER } from './world.js';
+import { buildWorld, ARC_CENTER, HOME_VIEW, HOME_CAM } from './world.js';
 import { CameraRig, poseFacing } from './camera.js';
 import { Hymn } from './audio.js';
 import { Terminal } from './terminal.js';
@@ -74,6 +74,7 @@ function renderPlain() {
     <header><div class="mem">𐤌</div><div><h1>${OWNER.name.toUpperCase()}</h1><p class="meta">${OWNER.title}</p></div></header>
     <p>I build machines that think and machines that move. Master's in AI; now in robotics at Evolve Robotics, working on teleoperation. I run my own Linux workstation like a product and fill my evenings with robot arms, local voice assistants and a house that deploys itself.</p>
     <p>${contact}</p>
+    ${state.bossBeaten ? '<p class="done">◆ Sanctum complete. You woke the machine, found every relic and aimed the boss. Here is everything, plainly.</p>' : ''}
     <h2>Open source</h2>${OPEN_SOURCE.map((l) => `<p>${l}</p>`).join('')}
     <h2>Works</h2>${proj}
     <h2>Interests</h2>${rel}
@@ -118,7 +119,7 @@ const hymn = new Hymn();
 hymn.muted = state.muted;
 if (window.__dm) window.__dm.hymn = hymn;
 
-const HOME = { target: new THREE.Vector3(0, 2.0, -3.2), yaw: 0.36, pitch: 0.16, dist: 7.4, fit: true };
+const HOME = { ...HOME_VIEW, target: HOME_VIEW.target.clone(), fit: true };
 const OPENING = { target: new THREE.Vector3(0, 2.5, -2), yaw: -0.3, pitch: 0.55, dist: 15 };
 rig.pose(OPENING, true);
 
@@ -148,13 +149,15 @@ if (state.bossBeaten) boss.restAligned();
 function updateHUD() {
   const n = state.read.size;
   $('inscr').textContent = `${n}/${PROJECTS.length}`;
-  $('relicCount').textContent = `${state.relics.size}/${RELICS.length}`;
+  // one pip per relic, so it is obvious what you carry
+  $('relicCount').textContent = '◆'.repeat(state.relics.size) + '◇'.repeat(RELICS.length - state.relics.size);
+  $('relicCount').title = `${state.relics.size} of ${RELICS.length} relics`;
   $('inscr').parentElement.classList.toggle('done', n === PROJECTS.length);
   $('relicCount').parentElement.classList.toggle('done', state.relics.size === RELICS.length);
   const allR = state.relics.size === RELICS.length;
   $('objTitle').textContent = inBoss ? 'DEFEAT ADHD'
     : state.bossBeaten ? 'SANCTUM COMPLETE'
-    : allR ? 'FILL THE HOLLOW'
+    : allR ? 'SET THE RELICS IN THE HOLLOW'
     : state.awake ? 'FIND THE RELICS'
     : 'WAKE THE MACHINE';
   world.socket.set(state.relics.size, allR && !state.bossBeaten && !inBoss, inBoss);
@@ -401,7 +404,7 @@ function countFigureTap() {
 async function talkToFigure() {
   closePanel();
   station = 0;
-  rig.pose({ target: world.figureFocus.clone().add(new THREE.Vector3(-0.2, 0.3, -0.3)), yaw: 0.75, pitch: 0.18, dist: 3.0 });
+  rig.pose({ target: world.figureFocus.clone().add(new THREE.Vector3(0, 0.2, 0)), yaw: world.figure.rotation.y - 0.1, pitch: 0.15, dist: 3.0 });
 
   let lines;
   if (!state.metFigure) {
@@ -422,7 +425,7 @@ async function talkToFigure() {
 function focusShrine() {
   closePanel();
   station = 0;
-  rig.pose({ target: world.shrineFocus.clone(), yaw: 0.3, pitch: 0.05, dist: 2.3 });
+  rig.pose({ target: world.shrineFocus.clone(), yaw: -0.35, pitch: 0.05, dist: 2.3 });
   setTimeout(() => {
     if (inBoss) {
       if (!fight.active) fight.start();
@@ -530,8 +533,15 @@ async function maybeWake() {
 
 async function allRelics() {
   if (state.bossBeaten) return;
-  toast('ALL NINE RELICS FOUND · THE HOLLOW AWAITS', 4500);
-  setTimeout(() => hint(HINTS.socketTip, 9000), 1200);
+  toast('ALL NINE RELICS COLLECTED', 4500);
+  // show them where the relics go
+  await new Promise((r) => setTimeout(r, 900));
+  rig.pose(SOCKET_POSE);
+  await dialogue.show([
+    'You carry all nine relics now.',
+    'Look above the shrine: a hollow in the rock, with nine dark notches. Touch it and set them in place.',
+  ], 'THE HOLLOW');
+  hint(HINTS.socketTip, 9000);
 }
 
 async function revealSecret(fromRelics = false) {
@@ -565,7 +575,11 @@ async function talkToArm() {
 // ---------------------------------------------------------------------------
 // The hollow, the collapse and the boss
 // ---------------------------------------------------------------------------
-const SOCKET_POSE = { target: new THREE.Vector3(0.12, 2.35, -1.85), yaw: 0.35, pitch: 0.75, dist: 3.2 };
+const SOCKET_POSE = {
+  target: world.socket.position.clone(),
+  yaw: Math.atan2(HOME_CAM.x - world.socket.position.x, HOME_CAM.z - world.socket.position.z) * 0.6,
+  pitch: 0.12, dist: 2.6,
+};
 const BOSS_POSE = { target: new THREE.Vector3(0, 4.2, -7), yaw: 0.28, pitch: 0.02, dist: 11, fit: true };
 
 async function onSocket() {
@@ -593,7 +607,12 @@ async function startBoss(rematch) {
   updateHUD();
   if (!rematch) {
     hymn.sfx('insert');
-    await new Promise((res) => world.socket.insert(world.relics.map((r) => r.focus.clone().setY(1.2)), res));
+    rig.pose(SOCKET_POSE);
+    await new Promise((res) => world.socket.insert(
+      world.relics.map((r) => r.focus.clone().setY(1.2)),
+      res,
+      (i, n) => { hymn.sfx(n === RELICS.length ? 'relic' : 'tick'); toast(`${RELICS[i].interest.toUpperCase()} · ${n}/${RELICS.length}`, 900); },
+    ));
     updateHUD();
     flash(0.5);
     await dialogue.show(BOSS.warning);
@@ -680,13 +699,18 @@ async function victory() {
   toast('ADHD ALIGNED · SANCTUM COMPLETE', 5000);
   await sleep(1200);
   await dialogue.show(BOSS.victoryBoss, BOSS.name);
-  rig.pose({ target: world.figureFocus.clone().add(new THREE.Vector3(-0.2, 0.3, -0.3)), yaw: 0.75, pitch: 0.18, dist: 3.0 });
+  rig.pose({ target: world.figureFocus.clone().add(new THREE.Vector3(0, 0.2, 0)), yaw: world.figure.rotation.y - 0.1, pitch: 0.15, dist: 3.0 });
   hoodTurn = 1;
   await dialogue.show(BOSS.victory);
   hoodTurn = 0;
   $('bossbar').hidden = true;
   if (!state.secret) { state.secret = true; save(); world.revealSecret(); }
+  hymn.setMode('hymn');
   goHome();
+  // the game is done: lay the whole portfolio out plainly
+  await sleep(1800);
+  toast('THE SANCTUM, PLAINLY', 3000);
+  showPlain(true);
 }
 
 // ---------------------------------------------------------------------------
