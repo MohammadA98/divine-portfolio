@@ -355,36 +355,83 @@ export function buildScaryArm(scene, { base, target }) {
 // ---------------------------------------------------------------------------
 // The socket: a circular hollow in the rock above the shrine with nine slots
 // ---------------------------------------------------------------------------
-export function buildSocket(scene, pos, count, rot) {
+export function buildSocket(scene, pos, count, rot, stoneMat) {
   const g = new THREE.Group();
   g.position.copy(pos);
   if (rot) g.rotation.copy(rot);
   scene.add(g);
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.46, 0.16, 18), lambert({ color: 0xcfc9bf, emissive: 0x1a1a18 }));
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.27, 18), basic({ color: 0x000000 }));
+  // One rock with the hollow carved into its face. Local +y is the face's
+  // outward normal; the rock bulges out behind it.
+  const stone = stoneMat || lambert({ color: 0x8a8478, emissive: 0x1a1a18 });
+  const R_HOLE = 0.3, R_DRESS = 0.62;
+  const rockGeo = new THREE.IcosahedronGeometry(1, 3);
+  {
+    const p = rockGeo.attributes.position;
+    const rand = rng(41);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      // lumpy rock, wider than deep
+      const n = 1 + Math.sin(v.x * 5.1 + 1) * 0.06 + Math.sin(v.z * 4.3 + v.y * 3) * 0.07 + Math.sin(v.x * 11 + v.z * 9) * 0.025;
+      v.multiplyScalar(n);
+      v.set(v.x * 0.78, v.y * 0.5 - 0.42, v.z * 0.7);
+      const r = Math.hypot(v.x, v.z);
+      if (v.y > 0) {
+        // a dressed face, chiselled flat where the hollow is cut
+        const flat = THREE.MathUtils.smoothstep(r, R_DRESS * 0.75, R_DRESS * 1.25);
+        v.y = v.y * flat;
+      }
+      // the cut: inside the hole the rock face drops away behind the bowl
+      if (r < R_HOLE + 0.02 && v.y > -0.2) v.y = -0.2;
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    rockGeo.computeVertexNormals();
+  }
+  const rock = new THREE.Mesh(rockGeo, stone);
+  // the bowl: carved from the same stone, its lip flush with the face
+  const prof = [[R_HOLE + 0.03, 0.004], [R_HOLE, -0.01], [R_HOLE - 0.03, -0.06], [R_HOLE - 0.06, -0.11], [0.0, -0.13]]
+    .map(([r, y]) => new THREE.Vector2(r, y));
+  const bowl = new THREE.Mesh(new THREE.LatheGeometry(prof, 24), stone);
+  bowl.material = stone;
+  const holeMat = basic({ color: 0x050403, side: THREE.DoubleSide });
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(R_HOLE - 0.09, 24), holeMat);
   hole.rotation.x = -Math.PI / 2;
-  hole.position.y = 0.082;
+  hole.position.y = -0.125;
+  // a carved groove ring around the lip, where the light runs
+  const groove = new THREE.Mesh(new THREE.RingGeometry(R_HOLE + 0.04, R_HOLE + 0.065, 40), basic({ color: 0x14110e }));
+  groove.rotation.x = -Math.PI / 2;
+  groove.position.y = 0.006;
   const glowMat = basic({ color: 0x39ff8a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const glow = new THREE.Mesh(new THREE.RingGeometry(0.27, 0.36, 24), glowMat);
+  const glow = new THREE.Mesh(new THREE.RingGeometry(R_HOLE + 0.035, R_HOLE + 0.07, 40), glowMat);
   glow.rotation.x = -Math.PI / 2;
-  glow.position.y = 0.085;
+  glow.position.y = 0.008;
   const coreMat = basic({ color: 0xff2020, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const core = new THREE.Mesh(new THREE.CircleGeometry(0.27, 18), coreMat);
+  const core = new THREE.Mesh(new THREE.CircleGeometry(R_HOLE - 0.02, 24), coreMat);
   core.rotation.x = -Math.PI / 2;
-  core.position.y = 0.086;
-  g.add(ring, hole, glow, core);
+  core.position.y = -0.05;
+  g.add(rock, bowl, hole, groove, glow, core);
+  // nine notches cut into the face around the hollow; each holds a dark stone
+  // that lights when its relic is set in
   const gems = [];
+  const R_NOTCH = R_HOLE + 0.17;
+  const notchMat = basic({ color: 0x0c0a08 });
   for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2;
-    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 0), basic({ color: 0x241010 }));
-    m.position.set(Math.cos(a) * 0.36, 0.1, Math.sin(a) * 0.36);
+    const a = (i / count) * Math.PI * 2 - Math.PI / 2;
+    const x = Math.cos(a) * R_NOTCH, z = Math.sin(a) * R_NOTCH;
+    const notch = new THREE.Mesh(new THREE.CircleGeometry(0.048, 12), notchMat);
+    notch.rotation.x = -Math.PI / 2;
+    notch.position.set(x, 0.007, z);
+    g.add(notch);
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.034, 0), basic({ color: 0x241010 }));
+    m.scale.y = 0.5; // flattened, sitting in its notch
+    m.position.set(x, 0.0, z);
     g.add(m);
     gems.push(m);
   }
-  const parts = [ring, hole, glow, ...gems];
+  const parts = [rock, bowl, hole, groove, glow, ...gems];
   parts.forEach((m) => (m.userData = { kind: 'socket', id: 'socket' }));
-  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.6, 8), new THREE.MeshBasicMaterial({ visible: false }));
-  hit.position.y = 0.2;
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.6, 8), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = -0.1;
   hit.userData = { kind: 'socket', id: 'socket' };
   g.add(hit);
   parts.push(hit);
@@ -424,15 +471,15 @@ export function buildSocket(scene, pos, count, rot) {
       gems.forEach((m, i) => {
         m.rotation.y = t * 2 + i;
         flashes[i] = Math.max(0, flashes[i] - dt * 2);
-        m.scale.setScalar(1 + flashes[i] * 2.5);
-        m.position.y = 0.1 + (i < seated ? Math.sin(t * 3 + i) * 0.01 : 0);
+        m.scale.set(1 + flashes[i] * 2.5, 0.5 + flashes[i] * 2.5, 1 + flashes[i] * 2.5);
+        m.position.y = flashes[i] * 0.04;
       });
       beaconMat.opacity = ready && !filled && !flying.length ? 0.07 + Math.sin(t * 2.5) * 0.04 : 0;
       glowMat.opacity = ready && !filled ? 0.35 + Math.sin(t * 4) * 0.3 : 0;
       coreMat.opacity = filled ? 0.5 + Math.sin(t * 10) * 0.3 : 0;
       if (flying.length) {
         let all = true;
-        const end = g.localToWorld(new THREE.Vector3(0, 0.12, 0));
+        const end = g.localToWorld(new THREE.Vector3(0, -0.06, 0));
         for (const f of flying) {
           f.t += dt;
           const u = THREE.MathUtils.clamp((f.t - f.delay) / 2.2, 0, 1);

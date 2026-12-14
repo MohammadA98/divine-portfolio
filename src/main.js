@@ -379,11 +379,54 @@ $('homeBtn').onclick = () => { closePanel(); dialogue.open && dialogue.close(); 
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 raycaster.layers.enableAll();
+// Forgiving picks: a direct hit wins; otherwise anything whose centre is
+// within a thumb's width of the tap on screen.
+const _proj = new THREE.Vector3();
+function nearTargets() {
+  return [
+    ...world.relics.map((r) => ({ p: r.focus, data: { kind: 'relic', id: r.id } })),
+    { p: world.socket.position, data: { kind: 'socket', id: 'socket' } },
+    { p: world.figureFocus, data: { kind: 'figure', id: 'figure' } },
+    ...world.pillars.map((p) => ({ p: p.top, data: { kind: 'pillar', id: p.id } })),
+  ];
+}
 function pick(clientX, clientY) {
   ndc.set((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects(world.interactive, false);
-  return hits.length ? hits[0].object.userData : null;
+  if (hits.length) return hits[0].object.userData;
+  const reach = isTouch ? 70 : 46;
+  let best = null, bestD = reach;
+  for (const t of nearTargets()) {
+    _proj.copy(t.p).project(camera);
+    if (_proj.z > 1) continue;
+    const sx = (_proj.x + 1) / 2 * window.innerWidth, sy = (1 - _proj.y) / 2 * window.innerHeight;
+    const d = Math.hypot(sx - clientX, sy - clientY);
+    if (d < bestD && camera.position.distanceTo(t.p) < 22) { bestD = d; best = t.data; }
+  }
+  return best;
+}
+
+// Tap the ground to walk there: the camera keeps its heading and moves up
+// close, so whatever was small in the distance becomes easy to touch.
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const _walk = new THREE.Vector3();
+function walkTo(clientX, clientY) {
+  ndc.set((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  if (!raycaster.ray.intersectPlane(groundPlane, _walk)) return false;
+  // stay inside the ruins
+  const off = _walk.clone().sub(ARC_CENTER).setY(0);
+  if (off.length() > 13) off.setLength(13);
+  const dest = ARC_CENTER.clone().add(off).setY(0.7);
+  const from = camera.position;
+  const yaw = Math.atan2(from.x - dest.x, from.z - dest.z);
+  closePanel();
+  station = -1;
+  rig.pose({ target: dest, yaw, pitch: 0.38, dist: 3.6 });
+  world.walkMarker?.(dest);
+  hymn.sfx('step');
+  return true;
 }
 
 // triple tap on the figure reveals the hidden glyph; counts taps made while
@@ -483,6 +526,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (dialogue.open) { dialogue.advance(); return; }
   if (hit) interact(hit);
   else if (!$('panel').hidden) { closePanel(); }
+  else walkTo(e.clientX, e.clientY);
 });
 
 // desktop hover feedback
@@ -495,7 +539,9 @@ canvas.addEventListener('pointermove', (e) => {
   const now = performance.now();
   if (now - hoverAt < 60) return;
   hoverAt = now;
-  canvas.classList.toggle('hover', !!pick(e.clientX, e.clientY));
+  const h = pick(e.clientX, e.clientY);
+  canvas.classList.toggle('hover', !!h);
+  world.setHover?.(h);
 });
 
 // ---------------------------------------------------------------------------
@@ -832,7 +878,7 @@ function start() {
   setTimeout(() => (rig.speed = 3.2), 3500);
   updateHUD();
   setTimeout(() => {
-    if (!state.metFigure) hint(isTouch ? 'tap the robed figure · drag to look around' : 'click the robed figure · drag to look · arrow keys to travel');
+    if (!state.metFigure) hint(isTouch ? 'tap the robed figure · tap the ground to walk · drag to look' : 'click the robed figure · click the ground to walk · drag to look');
     else hint(isTouch ? 'tap a pillar to read it' : 'click a pillar · ← → to travel · / for the terminal');
   }, 3200);
   if (/Steam Deck|Valve Steam/i.test(navigator.userAgent)) {

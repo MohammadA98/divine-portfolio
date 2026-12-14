@@ -7,7 +7,7 @@ import {
 import { PROJECTS, RELICS } from './content.js';
 import { buildFigure, FIGURE_LAYER, HAND_LOCAL } from './figure.js';
 import { buildWires, buildScaryArm, buildSocket } from './props.js';
-import { buildRuins } from './ruins.js';
+import { buildRuins, floorHeight } from './ruins.js';
 import { buildRelicModel, RELIC_PLINTH } from './relics.js';
 import { HOME_VIEW, HOME_CAM } from './view.js';
 export { HOME_VIEW, HOME_CAM };
@@ -188,8 +188,6 @@ export function buildWorld(scene) {
   // ---- the shrine ------------------------------------------------------------
   const shrine = new THREE.Group();
   const block = mesh(roughen(new THREE.BoxGeometry(1.7, 2.3, 1.0, 4, 6, 3), 0.14, 2), mats.stone, -0.25, 1.15, -2.0);
-  const boulder = mesh(roughen(new THREE.IcosahedronGeometry(0.62, 1), 0.3, 4), mats.stone, -0.62, 2.45, -2.3);
-  boulder.scale.set(0.85, 0.75, 0.7);
   const frame = mesh(new THREE.BoxGeometry(0.95, 1.2, 0.1), mats.stoneLight, -0.22, 1.62, -1.47);
   const lintel = mesh(new THREE.BoxGeometry(1.1, 0.12, 0.18), mats.stoneLight, -0.22, 2.27, -1.44);
   const sill = mesh(new THREE.BoxGeometry(1.1, 0.1, 0.2), mats.stoneLight, -0.22, 0.98, -1.42);
@@ -203,7 +201,7 @@ export function buildWorld(scene) {
   const keyboard = mesh(new THREE.BoxGeometry(0.46, 0.04, 0.17), mats.metal, 0.0, 0.87, -1.12);
   keyboard.rotation.x = 0.12;
   const knob = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 5), mats.metal, 0.3, 0.9, -1.2);
-  shrine.add(block, boulder, frame, lintel, sill, colL, colR, screenMesh, ledge, machine, mscreen, keyboard, knob);
+  shrine.add(block, frame, lintel, sill, colL, colR, screenMesh, ledge, machine, mscreen, keyboard, knob);
   scene.add(shrine);
   for (const m of [block, frame, screenMesh, ledge, machine, keyboard]) {
     m.userData = { kind: 'shrine', id: 'terminal' };
@@ -354,6 +352,16 @@ export function buildWorld(scene) {
     radio: [233, 9.0], server: [265, 6.6], circuit: [-40, 10.6], flight: [40, 10.6], baofeng: [282, 10.2],
   };
   const glintTex = { red: diamondTexture('#ff3b3b'), green: diamondTexture('#39ff8a') };
+  let hoverId = null;
+  const marker = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.38, 32), new THREE.MeshBasicMaterial({ color: 0x39ff8a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  marker.rotation.x = -Math.PI / 2;
+  marker.userData.t = 9;
+  scene.add(marker);
+  updaters.push((t, dt) => {
+    const u = (marker.userData.t += dt || 0.016);
+    marker.material.opacity = Math.max(0, 1 - u / 0.9);
+    marker.scale.setScalar(1 + u * 2);
+  });
   const relics = RELICS.map((r, i) => {
     const [deg, rad] = relicSpots[r.id];
     const a = THREE.MathUtils.degToRad(deg);
@@ -379,7 +387,17 @@ export function buildWorld(scene) {
     }
     let taken = false;
     let takenAt = 0;
-    updaters.push((t) => {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.7, 32), new THREE.MeshBasicMaterial({ color: 0x39ff8a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = floorHeight(x, z) + 0.1;
+    ring.material.depthTest = false;
+    ring.renderOrder = 5;
+    g.add(ring);
+    let hov = 0;
+    updaters.push((t, dt) => {
+      hov += ((hoverId === r.id ? 1 : 0) - hov) * Math.min(1, (dt || 0.016) * 10);
+      ring.material.opacity = hov * (0.6 + Math.sin(t * 6) * 0.2);
+      glint.scale.setScalar(0.45 + hov * 0.3);
       const phase = (t + i * 0.53) % 4;
       glint.material.opacity = taken ? 0.25 + Math.sin(t * 2 + i) * 0.1 : phase < 0.35 ? 1 : 0.4 + Math.sin(t * 3 + i) * 0.15;
       glint.material.rotation = phase * 0.4;
@@ -400,8 +418,9 @@ export function buildWorld(scene) {
   });
 
   // ---- the hollow in the rock, the cables, the arm ---------------------------
-  const socketPos = new THREE.Vector3(-0.55, 2.55, -1.82);
-  const socket = buildSocket(scene, socketPos, RELICS.length, new THREE.Euler(Math.PI / 2 - 0.12, Math.atan2(HOME_CAM.x - socketPos.x, HOME_CAM.z - socketPos.z) * 0.6, 0, 'YXZ'));
+  // the hollow is carved into a rock sitting on the shrine, its face turned to you
+  const socketPos = new THREE.Vector3(-0.5, 2.78, -1.85);
+  const socket = buildSocket(scene, socketPos, RELICS.length, new THREE.Euler(Math.PI / 2 - 0.12, Math.atan2(HOME_CAM.x - socketPos.x, HOME_CAM.z - socketPos.z) * 0.6, 0, 'YXZ'), mats.stone);
   socket.parts.forEach((m) => interactive.push(m));
   updaters.push((t, dt) => socket.update(t, dt));
   // far enough from the figure that no pose of the arm can reach its hood
@@ -534,6 +553,8 @@ export function buildWorld(scene) {
     shrineFocus: new THREE.Vector3(-0.22, 1.5, -1.45),
     figureFocus: figure.position.clone().setY(1.0),
     figureMaterial: fig.material,
+    setHover: (h) => (hoverId = h?.kind === 'relic' ? h.id : null),
+    walkMarker: (p) => { marker.position.set(p.x, floorHeight(p.x, p.z) + 0.1, p.z); marker.userData.t = 0; },
     wake() {
       awake = true;
       screenLight.intensity = 3;

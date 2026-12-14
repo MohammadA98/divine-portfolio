@@ -86,7 +86,7 @@ export class CameraRig {
 
   // Whether the last pointer interaction was a tap (not a drag)
   wasTap() {
-    return this.moved < 10;
+    return this.moved < (matchMedia('(pointer: coarse)').matches ? 22 : 8);
   }
 
   update(dt, parallax) {
