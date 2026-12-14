@@ -21,7 +21,7 @@
       <p class="sub">the sanctum of Mohammad</p>
       <button id="start" class="blink">PRESS START</button>
       <p id="memcard" class="memcard" hidden>MEMORY CARD 𐤌 · progress restored</p>
-      <p class="fine">sound on · drag to look · tap what glows</p>
+      <p class="fine">sound on · <button id="howBtn" class="link inline">how to play</button></p>
       <button id="toPlain" class="link">skip the ritual: plain portfolio →</button>
     </div>
   </section>
@@ -34,6 +34,7 @@
       <div class="obj-row dim"><span>RELICS</span><span id="relicCount">0/8</span></div>
     </div>
     <div class="hud-buttons">
+      <button id="helpBtn" title="How to play" aria-label="How to play">?</button>
       <button id="muteBtn" title="Music on/off" aria-label="Toggle music">♪</button>
       <button id="menuBtn" title="Menu" aria-label="Open menu">𐤌</button>
     </div>
@@ -83,6 +84,30 @@
         <span class="prompt">𐤌 ›</span>
         <input id="termIn" spellcheck="false" autocapitalize="off" aria-label="Command" />
       </form>
+    </div>
+  </section>
+
+
+  <!-- How to play -->
+  <section id="help" hidden role="dialog" aria-label="How to play">
+    <div class="help-card">
+      <button class="close" id="helpClose" aria-label="Close">✕</button>
+      <h2>HOW TO PLAY</h2>
+      <ol class="help-steps">
+        <li><b>Talk to the robed figure</b> at the shrine. That's me.</li>
+        <li><b>Read the 12 pillars.</b> Each is a project. Use <span class="k">◀ ▶</span> to travel between them.</li>
+        <li><b>Find the 9 relics</b> hidden in the ruins. They're marked by <span class="red">red diamonds</span>, and each is one of my obsessions.</li>
+        <li><b>Set them in the hollow</b>, the carved stone above the shrine. Then something wakes up.</li>
+      </ol>
+      <div class="help-controls">
+        <div><span class="k" data-touch="tap" data-mouse="click">click</span> anything that glows</div>
+        <div><span class="k" data-touch="tap the ground" data-mouse="click the ground">click the ground</span> to walk there</div>
+        <div><span class="k" data-touch="drag" data-mouse="drag">drag</span> to look around</div>
+        <div><span class="k" data-touch="pinch" data-mouse="scroll">scroll</span> to zoom</div>
+        <div><span class="k">SANCTUM</span> takes you back home</div>
+        <div><span class="k">𐤌</span> menu: every project, relic &amp; the plain portfolio</div>
+      </div>
+      <button id="helpGo" class="help-go">GOT IT</button>
     </div>
   </section>
 

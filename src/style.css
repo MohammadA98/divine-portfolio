@@ -188,3 +188,41 @@ body.crumbling #redwash { opacity: 1; animation: redpulse 1.4s ease-in-out infin
 @media (max-width: 720px) { #bossbar { top: calc(160px + env(safe-area-inset-top, 0px)); } }
 
 #plain .done { border: 1px solid var(--green-dim); color: var(--green); padding: 10px 12px; }
+
+/* How to play */
+#help { position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 32; display: grid; place-items: center; padding: 16px; overflow-y: auto; animation: fade 0.3s ease; }
+.help-card { position: relative; max-width: 460px; width: 100%; background: #0a0a0a; border: 1px solid var(--green-dim); padding: 22px 22px 20px; text-align: left; }
+.help-card h2 { font-weight: 400; letter-spacing: 0.3em; color: var(--green); font-size: 15px; margin: 0 0 14px; }
+.help-steps { margin: 0 0 16px; padding-left: 1.3em; font-size: 13px; line-height: 1.5; }
+.help-steps li { margin-bottom: 8px; }
+.help-steps b { color: #e8e6e0; font-weight: 400; }
+.help-controls { border-top: 1px solid var(--outline); padding-top: 12px; display: grid; gap: 6px; font-size: 12px; color: var(--grey); }
+.k { color: var(--green); border: 1px solid var(--outline); padding: 1px 6px; margin-right: 4px; white-space: nowrap; }
+.red { color: #ff5a5a; }
+.help-go { margin-top: 16px; width: 100%; padding: 12px; border: 1px solid var(--green-dim); color: var(--green); letter-spacing: 0.3em; }
+.help-go:hover { background: rgba(57,255,138,0.08); }
+.help-card .close { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; color: var(--grey); }
+.link.inline { margin: 0; font-size: inherit; letter-spacing: inherit; color: var(--green-dim); }
+
+/* Phones */
+#help { display: flex; place-items: initial; }
+.help-card { margin: auto; }
+@media (max-width: 720px) {
+  .hint { white-space: normal; width: max-content; max-width: calc(100vw - 32px); bottom: calc(70px + var(--safe-b)); line-height: 1.6; background: rgba(0,0,0,0.55); padding: 4px 10px; }
+  .help-card { padding: 18px 16px 16px; }
+  .help-steps { font-size: 12.5px; }
+}
+/* short screens (phones held sideways): squeeze the title and help */
+@media (max-height: 520px) {
+  .title-inner { padding: 0.6rem; }
+  .mem { font-size: 48px; margin-bottom: 0.2rem; }
+  .sub { margin-bottom: 0.9rem; }
+  #start { padding: 0.6rem 1.3rem; font-size: 15px; }
+  .fine { margin-top: 0.9rem; }
+  .help-card { max-width: 640px; }
+  .help-steps { font-size: 12px; margin-bottom: 10px; }
+  .help-steps li { margin-bottom: 4px; }
+  .help-controls { grid-template-columns: 1fr 1fr; font-size: 11px; }
+  .help-go { margin-top: 10px; padding: 9px; }
+  .hint { bottom: calc(66px + var(--safe-b)); }
+}

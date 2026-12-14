@@ -798,6 +798,16 @@ function openMenu() {
 }
 function closeMenu() { $('menu').hidden = true; }
 $('menuBtn').onclick = openMenu;
+// how to play: shown before the first run, and any time from the ? button
+function openHelp(then) {
+  document.querySelectorAll('#help [data-touch]').forEach((el) => (el.textContent = isTouch ? el.dataset.touch : el.dataset.mouse));
+  $('help').hidden = false;
+  const done = () => { $('help').hidden = true; then?.(); };
+  $('helpGo').onclick = done;
+  $('helpClose').onclick = done;
+}
+$('helpBtn').onclick = () => openHelp();
+$('howBtn').onclick = () => openHelp();
 $('menuClose').onclick = closeMenu;
 $('openTerm').onclick = () => { closeMenu(); focusShrine(); };
 $('openPlain').onclick = () => { closeMenu(); showPlain(true); };
@@ -843,6 +853,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (dialogue.open && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); dialogue.advance(); return; }
   if (e.key === 'Escape') {
+    if (!$('help').hidden) return void $('helpGo').click();
     if (!$('menu').hidden) return closeMenu();
     if (dialogue.open) return dialogue.close();
     closePanel();
@@ -877,6 +888,8 @@ function start() {
   rig.pose(HOME);
   setTimeout(() => (rig.speed = 3.2), 3500);
   updateHUD();
+  // first visit: explain the game once the camera has settled
+  if (!hadSave && !state.metFigure) setTimeout(() => openHelp(), 3400);
   setTimeout(() => {
     if (!state.metFigure) hint(isTouch ? 'tap the robed figure · tap the ground to walk · drag to look' : 'click the robed figure · click the ground to walk · drag to look');
     else hint(isTouch ? 'tap a pillar to read it' : 'click a pillar · ← → to travel · / for the terminal');
