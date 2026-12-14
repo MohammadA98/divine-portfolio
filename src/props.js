@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lambert, basic } from './ps1.js';
 import { rng } from './textures.js';
+import { floorHeight } from './ruins.js';
 
 const WIRE_COLORS = ['#b8322a', '#d9a400', '#2f62c9', '#2a9a52', '#d8701e', '#dcdcdc', '#141414', '#7d3aa0'];
 
@@ -9,7 +10,7 @@ const WIRE_COLORS = ['#b8322a', '#d9a400', '#2f62c9', '#2a9a52', '#d8701e', '#dc
 // Cables: everything here is wired to something. All tubes are merged into one
 // vertex-coloured mesh, so seventy cables cost a single draw call.
 // ---------------------------------------------------------------------------
-export function buildWires(scene, { shrine, pillars, relics, armBase }) {
+export function buildWires(scene, { shrine, pillars, relics, armBase, anchors = { tops: [], feet: [] } }) {
   const rand = rng(1337);
   const geos = [];
   const pick = () => WIRE_COLORS[Math.floor(rand() * WIRE_COLORS.length)];
@@ -37,7 +38,7 @@ export function buildWires(scene, { shrine, pillars, relics, armBase }) {
         p.x += (rand() - 0.5) * wiggle;
         p.z += (rand() - 0.5) * wiggle;
       }
-      p.y = 0.025 + rand() * 0.02;
+      p.y = floorHeight(p.x, p.z) + 0.06 + rand() * 0.02;
       pts.push(p);
     }
     return pts;
@@ -56,7 +57,7 @@ export function buildWires(scene, { shrine, pillars, relics, armBase }) {
   // from the shrine to every pillar, a bundle of two or three
   pillars.forEach((pl) => {
     const end = pl.group.position.clone();
-    const k = 2 + Math.floor(rand() * 2);
+    const k = 3 + Math.floor(rand() * 3);
     for (let j = 0; j < k; j++) {
       const start = new THREE.Vector3(shrine.x + (rand() - 0.5) * 1.4, 0, shrine.z - 0.4 + (rand() - 0.5) * 0.8);
       const e = end.clone().add(new THREE.Vector3((rand() - 0.5) * 0.6, 0, (rand() - 0.5) * 0.6));
@@ -91,9 +92,9 @@ export function buildWires(scene, { shrine, pillars, relics, armBase }) {
     cable([top, mid, end], 0.025);
   });
   // loose ends dangling in mid-air
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 30; i++) {
     const a = rand() * Math.PI * 2;
-    const r = 3 + rand() * 6;
+    const r = 3 + rand() * 10;
     const x = Math.sin(a) * r;
     const z = -1.5 + Math.cos(a) * r;
     const endY = 1.2 + rand() * 2.5;
@@ -113,6 +114,47 @@ export function buildWires(scene, { shrine, pillars, relics, armBase }) {
       pts.push(new THREE.Vector3(c.x + Math.cos(a) * (0.2 + rand() * 0.35), 0.03 + rand() * 0.06, c.z + Math.sin(a) * (0.2 + rand() * 0.35)));
     }
     cable(pts, 0.016);
+  }
+
+  // out through the ruins: to the foot of every arch, column, monolith and crystal
+  // (from the nearest pillar, not the shrine, so the centre does not become a carpet)
+  anchors.feet.forEach((f, i) => {
+    if (i % 3 === 2) return;
+    let near = pillars[0].group.position;
+    for (const pl of pillars) if (pl.group.position.distanceTo(f) < near.distanceTo(f)) near = pl.group.position;
+    const start = near.clone().add(new THREE.Vector3((rand() - 0.5) * 0.8, 0, (rand() - 0.5) * 0.8));
+    cable(ground(start, f.clone(), 2.2, 10), 0.014 + rand() * 0.012);
+  });
+  // strung high between the ruins, sagging
+  const tops = [...anchors.tops].sort((a, b) => Math.atan2(a.x, a.z + 1.5) - Math.atan2(b.x, b.z + 1.5));
+  for (let i = 0; i < tops.length; i++) {
+    const a = tops[i];
+    const b = tops[(i + 1) % tops.length];
+    if (a.distanceTo(b) > 9) continue;
+    const n = 1 + Math.floor(rand() * 3);
+    for (let k = 0; k < n; k++) cable(sag(a.clone().setY(a.y - k * 0.15), b.clone().setY(b.y - k * 0.2), 0.6 + rand() * 1.4), 0.018 + rand() * 0.01);
+    // and down from the sky onto the ruin
+    if (rand() < 0.6) cable([a.clone().add(new THREE.Vector3((rand() - 0.5) * 3, 14, (rand() - 0.5) * 3)), a.clone().add(new THREE.Vector3((rand() - 0.5), 4, (rand() - 0.5))), a.clone()], 0.022);
+  }
+  // cables wound up the standing columns
+  anchors.tops.forEach((t, i) => {
+    if (i % 2) return;
+    const pts = [];
+    const turns = 2 + rand() * 2;
+    for (let k = 0; k <= 14; k++) {
+      const u = k / 14;
+      const ang = u * turns * Math.PI * 2 + i;
+      pts.push(new THREE.Vector3(t.x + Math.cos(ang) * 0.5, u * t.y, t.z + Math.sin(ang) * 0.5));
+    }
+    cable(pts, 0.016, undefined, 60);
+  });
+  // stray runs criss-crossing the sand
+  for (let i = 0; i < 24; i++) {
+    const a1 = rand() * Math.PI * 2, r1 = 5 + rand() * 9;
+    const a2 = a1 + (rand() - 0.5) * 1.6, r2 = 5 + rand() * 9;
+    const p1 = new THREE.Vector3(Math.sin(a1) * r1, 0, -1.5 + Math.cos(a1) * r1);
+    const p2 = new THREE.Vector3(Math.sin(a2) * r2, 0, -1.5 + Math.cos(a2) * r2);
+    cable(ground(p1, p2, 1.4, 8), 0.012 + rand() * 0.012);
   }
 
   const merged = mergeGeometries(geos, false);

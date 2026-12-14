@@ -235,3 +235,146 @@ export function glyphTexture(glyph, label, color = '#39ff8a', carved = false) {
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
 }
+
+// ---------------------------------------------------------------------------
+// Ruins: marble, runes, light
+// ---------------------------------------------------------------------------
+
+// White marble with grey veins.
+export function marbleTexture(seed = 31) {
+  const [c] = paint(64, 64, seed, (x, y, n, r) => {
+    const vein = Math.abs(Math.sin((x * 0.07 + y * 0.045 + n * 5.5) * Math.PI));
+    let v = 222 + n * 26 + (r() - 0.5) * 8;
+    if (vein < 0.07) v -= 70 * (1 - vein / 0.07);
+    return [v, v - 2, v - 6];
+  });
+  return toTexture(c);
+}
+
+// Runes as strokes in a unit box (y up), so no runic font is needed.
+// Forms that read as a cross or an X are deliberately left out.
+const RUNES = [
+  [[0.3, 0, 0.3, 1], [0.3, 0.6, 0.75, 0.85], [0.3, 0.85, 0.75, 1]], // fehu
+  [[0.25, 0, 0.25, 1], [0.25, 1, 0.75, 0.7], [0.75, 0.7, 0.75, 0]], // uruz
+  [[0.3, 0, 0.3, 1], [0.3, 0.72, 0.7, 0.5], [0.7, 0.5, 0.3, 0.28]], // thurisaz
+  [[0.3, 0, 0.3, 1], [0.3, 1, 0.75, 0.75], [0.3, 0.75, 0.75, 0.5]], // ansuz
+  [[0.3, 0, 0.3, 1], [0.3, 1, 0.7, 0.8], [0.7, 0.8, 0.3, 0.55], [0.3, 0.55, 0.75, 0]], // raido
+  [[0.7, 1, 0.3, 0.5], [0.3, 0.5, 0.7, 0]], // kaunan
+  [[0.3, 0, 0.3, 1], [0.3, 1, 0.7, 0.8], [0.7, 0.8, 0.3, 0.6]], // wunjo
+  [[0.5, 0, 0.5, 1]], // isaz
+  [[0.5, 0, 0.5, 1], [0.5, 1, 0.75, 0.8], [0.5, 0, 0.25, 0.2]], // eihwaz
+  [[0.3, 0, 0.3, 1], [0.3, 1, 0.7, 0.75], [0.3, 0, 0.7, 0.25]], // perth
+  [[0.5, 0, 0.5, 1], [0.5, 0.6, 0.2, 1], [0.5, 0.6, 0.8, 1]], // algiz
+  [[0.25, 1, 0.25, 0.55], [0.25, 0.55, 0.75, 0.45], [0.75, 0.45, 0.75, 0]], // sowilo
+  [[0.5, 0, 0.5, 1], [0.5, 1, 0.2, 0.7], [0.5, 1, 0.8, 0.7]], // tiwaz
+  [[0.3, 0, 0.3, 1], [0.3, 1, 0.7, 0.75], [0.7, 0.75, 0.3, 0.5], [0.3, 0.5, 0.7, 0.25], [0.7, 0.25, 0.3, 0]], // berkanan
+  [[0.25, 0, 0.25, 1], [0.75, 0, 0.75, 1], [0.25, 1, 0.5, 0.7], [0.5, 0.7, 0.75, 1]], // ehwaz
+  [[0.35, 0, 0.35, 1], [0.35, 1, 0.7, 0.7]], // laguz
+  [[0.5, 0.85, 0.78, 0.5], [0.78, 0.5, 0.5, 0.15], [0.5, 0.15, 0.22, 0.5], [0.22, 0.5, 0.5, 0.85]], // ingwaz
+];
+
+function drawRune(g, idx, cx, cy, size) {
+  g.beginPath();
+  for (const [x1, y1, x2, y2] of RUNES[idx % RUNES.length]) {
+    g.moveTo(cx + (x1 - 0.5) * size, cy + (0.5 - y1) * size);
+    g.lineTo(cx + (x2 - 0.5) * size, cy + (0.5 - y2) * size);
+  }
+  g.stroke();
+}
+
+// A sheet of glowing runes on black, for additive blending onto stone.
+export function runeSheetTexture(seed = 3, color = '#39ff8a') {
+  const [c, g] = canvas(128, 256);
+  const rand = rng(seed);
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 128, 256);
+  g.strokeStyle = color;
+  g.lineWidth = 3;
+  g.lineCap = 'square';
+  g.shadowColor = color;
+  g.shadowBlur = 6;
+  for (let row = 0; row < 7; row++) {
+    for (let col = 0; col < 3; col++) {
+      if (rand() < 0.15) continue; // worn away
+      drawRune(g, Math.floor(rand() * RUNES.length), 24 + col * 40, 22 + row * 35, 24);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// The rune circle carved into the floor around the shrine.
+export function runeCircleTexture(color = '#39ff8a') {
+  const S = 512;
+  const [c, g] = canvas(S, S);
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, S, S);
+  g.strokeStyle = color;
+  g.shadowColor = color;
+  g.shadowBlur = 8;
+  g.lineWidth = 3;
+  for (const r of [0.47, 0.4, 0.25]) {
+    g.beginPath();
+    g.arc(S / 2, S / 2, r * S, 0, Math.PI * 2);
+    g.stroke();
+  }
+  const rand = rng(9);
+  const n = 30;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    g.save();
+    g.translate(S / 2 + Math.cos(a) * 0.435 * S, S / 2 + Math.sin(a) * 0.435 * S);
+    g.rotate(a + Math.PI / 2);
+    drawRune(g, Math.floor(rand() * RUNES.length), 0, 0, 26);
+    g.restore();
+  }
+  // spokes between the inner rings
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(S / 2 + Math.cos(a) * 0.25 * S, S / 2 + Math.sin(a) * 0.25 * S);
+    g.lineTo(S / 2 + Math.cos(a) * 0.4 * S, S / 2 + Math.sin(a) * 0.4 * S);
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// A shaft of light: soft across, fading toward the floor and into the sky.
+export function beamTexture() {
+  const W = 32, H = 128;
+  const [c, g] = canvas(W, H);
+  const img = g.createImageData(W, H);
+  for (let y = 0; y < H; y++) {
+    const v = y / (H - 1); // 0 at the top
+    const along = Math.min(1, v * 6) * (0.35 + 0.65 * (1 - v)) + (v > 0.9 ? (v - 0.9) * 4 : 0);
+    for (let x = 0; x < W; x++) {
+      const u = (x / (W - 1)) * 2 - 1;
+      const a = Math.exp(-u * u * 3.5) * along * 255;
+      const i = (y * W + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = a;
+      img.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// A soft round pool of light for the floor where a beam lands.
+export function poolTexture() {
+  const S = 64;
+  const [c, g] = canvas(S, S);
+  const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.5, '#6a6a6a');
+  grad.addColorStop(1, '#000000');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, S, S);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}

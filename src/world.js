@@ -7,6 +7,7 @@ import {
 import { PROJECTS, RELICS } from './content.js';
 import { buildFigure, FIGURE_LAYER } from './figure.js';
 import { buildWires, buildScaryArm, buildSocket } from './props.js';
+import { buildRuins } from './ruins.js';
 
 const GREEN = 0x39ff8a;
 const GREEN_DIM = 0x1f8a4c;
@@ -92,7 +93,7 @@ export function buildWorld(scene) {
   const mats = {
     stone: lambert({ map: tex.stone }),
     stoneLight: lambert({ map: tex.stone2, color: 0xd8d4cc }),
-    sand: lambert({ map: tex.sand }),
+    sand: lambert({ map: tex.sand, color: 0xfaf6ee }),
     column: lambert({ map: tex.column }),
     robe: lambert({ map: tex.robe, color: 0xf2f0ea, emissive: 0x4a4a46 }),
     metal: lambert({ map: tex.metal, color: 0x555555 }),
@@ -103,11 +104,11 @@ export function buildWorld(scene) {
   };
 
   scene.background = new THREE.Color(0x000000);
-  scene.fog = new THREE.Fog(0x000000, 6, 22);
+  scene.fog = new THREE.Fog(0x000000, 7, 28);
 
   // ---- light: one hard key from the upper left, as in the photograph -------
   scene.add(new THREE.AmbientLight(0xffffff, 0.08));
-  scene.add(new THREE.HemisphereLight(0x9a9aa2, 0x2a2620, 0.9));
+  scene.add(new THREE.HemisphereLight(0xb4b4bc, 0x3a3630, 1.1));
   const key = new THREE.DirectionalLight(0xfff8ee, 2.4);
   key.position.set(-4, 8, 7); // upper left, slightly behind the viewer so the robe catches it
   scene.add(key);
@@ -119,10 +120,10 @@ export function buildWorld(scene) {
   scene.add(screenLight);
   // figure-only lights (layer 1): a cool rim from the screen side so the
   // silhouette separates from the dark, and a soft fill from the viewer
-  const figRim = new THREE.DirectionalLight(0xdde6ff, 1.6);
+  const figRim = new THREE.DirectionalLight(0xdde6ff, 0.9);
   figRim.position.set(-1.5, 3, -4);
   figRim.layers.set(FIGURE_LAYER);
-  const figFill = new THREE.DirectionalLight(0xfff4e8, 0.5);
+  const figFill = new THREE.DirectionalLight(0xfff4e8, 0.25);
   figFill.position.set(3, 2, 5);
   figFill.layers.set(FIGURE_LAYER);
   scene.add(figRim, figFill);
@@ -224,16 +225,6 @@ export function buildWorld(scene) {
 
   // ---- background architecture fading into fog --------------------------------
   {
-    const rand = rng(77);
-    const colGeo = new THREE.CylinderGeometry(0.5, 0.55, 1, 16, 1);
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + 0.2;
-      const r = 13 + rand() * 4;
-      const h = 3 + rand() * 6;
-      const c = mesh(colGeo, mats.column, Math.sin(a) * r, h / 2, -1.5 + Math.cos(a) * r);
-      c.scale.set(1.3, h, 1.3);
-      scene.add(c);
-    }
     // the tall column and the slab from the wallpaper
     const tall = mesh(new THREE.CylinderGeometry(0.42, 0.48, 5.5, 16), mats.column, 5.2, 2.75, -10.5);
     const cap = mesh(roughen(new THREE.BoxGeometry(1.2, 0.4, 1.2, 2, 1, 2), 0.1, 12), mats.stoneLight, 5.2, 5.6, -10.5);
@@ -386,7 +377,24 @@ export function buildWorld(scene) {
   socket.parts.forEach((m) => interactive.push(m));
   updaters.push((t, dt) => socket.update(t, dt));
   const armBase = new THREE.Vector3(1.15, 0, -0.62);
-  buildWires(scene, { shrine: new THREE.Vector3(-0.2, 0, -1.6), pillars, relics, armBase });
+  // the ancient place around it all; built before the cables so they can run through it
+  const home = new THREE.Vector3(2.6, 0, 3.7);
+  const ruins = buildRuins(scene, {
+    avoid: [
+      ...pillars.map((p) => ({ x: p.group.position.x, z: p.group.position.z, r: 1.4 })),
+      ...relics.map((r) => ({ x: r.group.position.x, z: r.group.position.z, r: 1.6 })),
+      { x: armBase.x, z: armBase.z, r: 0.8 }, { x: 1.0, z: -1.5, r: 0.8 },
+      { x: -0.25, z: -2.0, r: 1.5 }, { x: 0.25, z: -0.3, r: 1.0 },
+      { x: 5.2, z: -10.5, r: 1.2 }, { x: 10.5, z: 1.8, r: 1.2 },
+    ],
+    lanes: [
+      [home, ARC_CENTER, 1.6],
+      ...relics.map((r) => [ARC_CENTER, r.group.position, 0.8]),
+      ...pillars.map((p) => [ARC_CENTER, p.group.position, 0.6]),
+    ],
+  });
+  updaters.push((t, dt) => ruins.update(t, dt));
+  buildWires(scene, { shrine: new THREE.Vector3(-0.2, 0, -1.6), pillars, relics, armBase, anchors: ruins.anchors });
   // the arm's workbench: a stone slab with a circuit board and a robotic hand it is assembling
   const bench = new THREE.Group();
   bench.position.set(1.0, 0, -1.5);
@@ -468,17 +476,6 @@ export function buildWorld(scene) {
     });
   }
 
-  // god-ray from upper left, a cheap additive cone
-  {
-    const ray = mesh(
-      new THREE.CylinderGeometry(0.3, 2.2, 12, 12, 1, true),
-      basic({ color: 0xffffff, transparent: true, opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
-      -2.6, 5, -0.2
-    );
-    ray.rotation.z = -0.5;
-    ray.rotation.x = 0.15;
-    scene.add(ray);
-  }
 
   // solid world geometry also goes on layer 2, the depth pre-pass that lets
   // the shrine and the arm hide the full-res figure correctly
