@@ -57,8 +57,10 @@ export class Fight {
     if (!this.active) return;
     if (!this.pool.length) this.pool = shuffle(BOSS.rounds);
     const round = this.pool.pop();
-    const right = round.options[0];
-    this.opts = shuffle(round.options).map((text) => ({ text, ok: text === right }));
+    this.round = round;
+    // remember each option's place in the round: 0 is the focused answer,
+    // 1 and 2 index the boss's replies in round.gloat
+    this.opts = shuffle(round.options.map((text, k) => ({ text, k, ok: k === 0 })));
     this.term.print(`<span class="boss">» ${esc(round.threat)}</span>`);
     const box = document.createElement('div');
     box.className = 'fight-opts';
@@ -112,12 +114,12 @@ export class Fight {
     const ok = i >= 0 && this.opts[i].ok;
     if (ok) {
       this.hp--;
-      const line = BOSS.hurt[Math.floor(Math.random() * BOSS.hurt.length)];
+      const line = this.round.hurt;
       this.term.print(`<span class="hit">◆ FOCUSED.</span> <span class="boss">${esc(line)}</span>`);
       this.hooks.onHit?.(this.hp, this.phase);
     } else {
       this.focus--;
-      const line = BOSS.taunts[Math.floor(Math.random() * BOSS.taunts.length)];
+      const line = i >= 0 ? this.round.gloat[this.opts[i].k - 1] : BOSS.taunts[Math.floor(Math.random() * BOSS.taunts.length)];
       this.term.print(`<span class="err">${i < 0 ? '◇ TOO SLOW.' : '◇ DISTRACTED.'}</span> <span class="boss">${esc(line)}</span>`);
       this.hooks.onHurt?.(this.focus);
     }
