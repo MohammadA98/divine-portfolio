@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawIcon } from './icons.js';
 
 // Small seeded PRNG so the world looks the same on every visit.
 export function rng(seed = 1) {
@@ -214,8 +215,9 @@ export class ScreenTexture {
   }
 }
 
-// Glyph on a dark slab, used for the floating tablets above each pillar.
-export function glyphTexture(glyph, label, color = '#39ff8a', carved = false) {
+// Icon on a dark slab, used for the floating tablets above each pillar.
+// `icon` is an id from icons.js: a vector path, so phones can't swap it for emoji.
+export function glyphTexture(icon, label, color = '#39ff8a', carved = false) {
   // drawn at 4x and filtered smoothly: these are read up close, at full resolution
   const W = 256, H = 320;
   const [c, g] = canvas(W, H);
@@ -235,8 +237,8 @@ export function glyphTexture(glyph, label, color = '#39ff8a', carved = false) {
   g.textBaseline = 'middle';
   g.shadowColor = color;
   g.shadowBlur = carved ? 0 : 14;
-  g.font = '130px serif';
-  g.fillText(glyph, W / 2, 130);
+  g.strokeStyle = color;
+  drawIcon(g, icon, W / 2, 130, 132, 8);
   g.shadowBlur = carved ? 0 : 6;
   g.font = 'bold 30px monospace';
   const name = label.toUpperCase();

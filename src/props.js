@@ -273,15 +273,56 @@ export function buildScaryArm(scene, { base, target }) {
 
   const tipWorld = new THREE.Vector3();
   const state = { yaw: 0, tx: 0.6, ty: 1.2, tool: 2.5, notice: 0, nextNotice: 6, lastSpark: 0 };
+  // Operator mode: someone else holds the controller. `goal` is where the
+  // gripper should be, in world space; the arm points its head straight down,
+  // puts the iron away and follows.
+  const GRIP_BELOW_WRIST = LW + 0.14; // wrist pivot to the middle of the jaws
+  const teleop = { active: false, goal: new THREE.Vector3(), grip: false };
+  const iron = [grip, shaft, tip];
   const toTarget = target.clone().sub(base);
   const homeYaw = Math.atan2(-toTarget.z, toTarget.x);
   const reach = Math.hypot(toTarget.x, toTarget.z);
 
+  // the furthest the gripper can be from the base, horizontally, at height y
+  const maxReach = (y) => {
+    const dy = y + GRIP_BELOW_WRIST - 0.34;
+    return Math.sqrt(Math.max(0, (L1 + L2 - 0.04) ** 2 - dy * dy));
+  };
+
   return {
     parts,
     root,
+    teleop,
+    base: base.clone(),
+    maxReach,
+    // where the middle of the jaws is right now
+    gripPoint(out = new THREE.Vector3()) {
+      return head.localToWorld(out.set(0, 0.14, 0));
+    },
     // camera: THREE.Camera, sfx: (kind) => void
     update(t, dt, camera, sfx, calm) {
+      if (teleop.active) {
+        const d = teleop.goal.clone().sub(base);
+        const goalYaw = Math.atan2(-d.z, d.x);
+        const k = 1 - Math.exp(-dt * 7);
+        let dy = goalYaw - state.yaw;
+        dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        state.yaw += dy * k;
+        state.tx += (Math.hypot(d.x, d.z) - state.tx) * k;
+        state.ty += (teleop.goal.y + GRIP_BELOW_WRIST - state.ty) * k;
+        state.tool += (Math.PI - state.tool) * k;
+        state.notice = 0;
+        yaw.rotation.y = state.yaw;
+        solve(state.tx, state.ty - 0.34, state.tool);
+        const open = teleop.grip ? 0.018 : 0.06;
+        jawA.position.x += (-open - jawA.position.x) * Math.min(1, dt * 14);
+        jawB.position.x += (open - jawB.position.x) * Math.min(1, dt * 14);
+        iron.forEach((m) => (m.visible = false));
+        eyeMat.color.setHex(0x39ff8a); // someone friendly is driving
+        eyeLight.intensity = 0.4;
+        return;
+      }
+      iron.forEach((m) => (m.visible = true));
       // decide when to look at the viewer
       if (!calm && t > state.nextNotice && state.notice === 0) {
         state.notice = 0.0001;
@@ -441,31 +482,34 @@ export function buildSocket(scene, pos, count, rot, stoneMat) {
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 9, 16, 1, true), beaconMat);
   beacon.position.set(pos.x, pos.y + 4.5, pos.z);
   scene.add(beacon);
-  let found = 0, ready = false, filled = false, flying = [], seated = 0;
+  let ready = false, filled = false, seated = 0;
   const flashes = gems.map(() => 0);
+  const notchNormal = new THREE.Vector3();
   return {
     parts,
+    group: g,
     position: pos,
+    busy: false, // an offering is under way: hide the beacon
     set(n, isReady, isFilled) {
-      found = n;
       ready = isReady;
       filled = isFilled;
       // a slot lights only once its relic has been set into it
       if (!isFilled) seated = 0;
       gems.forEach((m, i) => m.material.color.setHex(isFilled || i < seated ? 0x39ff8a : 0x241010));
     },
-    // relic lights spiral in from their resting places
-    insert(froms, onDone, onSlot) {
-      this._slot = onSlot;
-      seated = 0;
-      const mat = basic({ color: 0x9effc4, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-      flying = froms.map((f, i) => {
-        const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), mat);
-        m.position.copy(f);
-        scene.add(m);
-        return { m, from: f.clone(), delay: i * 0.45, t: 0, landed: false, slot: i };
-      });
-      this._done = onDone;
+    // where notch i sits in the world, and the face's outward normal there
+    slot(i) {
+      g.updateMatrixWorld();
+      notchNormal.set(0, 1, 0).transformDirection(g.matrixWorld);
+      // (the gem bobs when it flashes; the notch itself stays put)
+      const p = gems[i].position;
+      return { pos: g.localToWorld(new THREE.Vector3(p.x, 0, p.z)), normal: notchNormal.clone() };
+    },
+    // a relic has landed in notch i: light it, make the gem jump
+    seat(i) {
+      seated = Math.max(seated, i + 1);
+      gems[i].material.color.setHex(0x39ff8a);
+      flashes[i] = 1;
     },
     update(t, dt) {
       gems.forEach((m, i) => {
@@ -474,39 +518,9 @@ export function buildSocket(scene, pos, count, rot, stoneMat) {
         m.scale.set(1 + flashes[i] * 2.5, 0.5 + flashes[i] * 2.5, 1 + flashes[i] * 2.5);
         m.position.y = flashes[i] * 0.04;
       });
-      beaconMat.opacity = ready && !filled && !flying.length ? 0.07 + Math.sin(t * 2.5) * 0.04 : 0;
+      beaconMat.opacity = ready && !filled && !this.busy ? 0.07 + Math.sin(t * 2.5) * 0.04 : 0;
       glowMat.opacity = ready && !filled ? 0.35 + Math.sin(t * 4) * 0.3 : 0;
       coreMat.opacity = filled ? 0.5 + Math.sin(t * 10) * 0.3 : 0;
-      if (flying.length) {
-        let all = true;
-        const end = g.localToWorld(new THREE.Vector3(0, -0.06, 0));
-        for (const f of flying) {
-          f.t += dt;
-          const u = THREE.MathUtils.clamp((f.t - f.delay) / 2.2, 0, 1);
-          if (u < 1) all = false;
-          const e = u * u * (3 - 2 * u);
-          const mid = f.from.clone().lerp(end, 0.5).setY(Math.max(f.from.y, end.y) + 3.5);
-          // quadratic bezier from relic, up into the dark, down into the hollow
-          const a = f.from.clone().lerp(mid, e);
-          const b = mid.clone().lerp(end, e);
-          f.m.position.copy(a.lerp(b, e));
-          f.m.rotation.y = t * 6;
-          f.m.visible = u < 1;
-          if (u >= 1 && !f.landed) {
-            // this relic is home: light its notch
-            f.landed = true;
-            seated++;
-            gems[f.slot].material.color.setHex(0x39ff8a);
-            flashes[f.slot] = 1;
-            this._slot?.(f.slot, seated);
-          }
-        }
-        if (all) {
-          flying.forEach((f) => scene.remove(f.m));
-          flying = [];
-          this._done?.();
-        }
-      }
     },
   };
 }

@@ -238,6 +238,25 @@ export function buildWorld(scene) {
       interactive.push(o);
     }
   });
+  // The figure is a photograph inflated into a relief: it is right from the
+  // photo's vantage and grows thin toward edge-on. So, like an old sprite, it
+  // turns part of the way toward the viewer, pivoting on the fingertips so
+  // the hands never leave the keys.
+  const figYaw = figure.rotation.y;
+  const figHands = new THREE.Vector3(0.04, 0, -1.02);
+  const figOff = figure.position.clone().sub(figHands);
+  const UP_Y = new THREE.Vector3(0, 1, 0);
+  let figTurn = 0;
+  const faceViewer = (camera, dt) => {
+    let rel = Math.atan2(camera.position.x - figHands.x, camera.position.z - figHands.z) - figYaw;
+    rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+    // from behind the shrine the figure is hidden anyway: ease back to the photo's pose
+    const behind = THREE.MathUtils.smoothstep(Math.abs(rel), 2.5, 2.95);
+    const goal = THREE.MathUtils.clamp(rel * 0.8, -1.35, 1.35) * (1 - behind);
+    figTurn += (goal - figTurn) * Math.min(1, dt * 2.5);
+    figure.rotation.y = figYaw + figTurn;
+    figure.position.copy(figOff).applyAxisAngle(UP_Y, figTurn).add(figHands);
+  };
   let typing = true;
   figure.userData.hood = fig.hood;
   figure.userData.setTyping = (v) => (typing = v);
@@ -294,7 +313,7 @@ export function buildWorld(scene) {
     holo.traverse((o) => o.layers.set(FIGURE_LAYER));
     g.add(holo);
     // tablet facing the sanctum
-    const tablet = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.7), new THREE.MeshBasicMaterial({ map: glyphTexture(proj.glyph, proj.name) }));
+    const tablet = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.7), new THREE.MeshBasicMaterial({ map: glyphTexture(proj.id, proj.name) }));
     tablet.position.set(0, 1.4, 0.45);
     tablet.layers.set(FIGURE_LAYER);
     g.add(tablet);
@@ -370,7 +389,7 @@ export function buildWorld(scene) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = -a + Math.PI; // face the sanctum
-    const { group: model, onTake, animate } = buildRelic(r.id, mats);
+    const { group: model, model: figurine, onTake, animate } = buildRelic(r.id, mats);
     g.add(model);
     const sh = blobShadow(0.6);
     g.add(sh);
@@ -405,6 +424,7 @@ export function buildWorld(scene) {
     });
     return {
       id: r.id, data: r, group: g,
+      model: figurine, // the relic itself, without its plinth
       focus: new THREE.Vector3(x, 0.55, z),
       angle: a, radius: rad,
       take: (t) => {
@@ -477,11 +497,16 @@ export function buildWorld(scene) {
   thumb.rotation.y = -0.7;
   handG.add(thumb);
   // a few loose finger segments waiting to be attached
+  const loose = [];
   for (let k = 0; k < 3; k++) {
     const seg = mesh(new THREE.BoxGeometry(0.018, 0.018, 0.035), boneMat, -0.14 + k * 0.03, 0.81, 0.1);
     seg.rotation.y = k * 0.9;
     bench.add(seg);
+    loose.push(seg);
   }
+  // where the next segment of the shortest finger goes (the teleop task), in
+  // the hand's own space: one segment along from its last joint
+  const nextSegment = new THREE.Vector3(-0.04 + 3 * 0.027, 0.003, -0.06 - 0.042 * fingersBuilt[3] - 0.018);
   bench.add(slab, pcb, handG);
   bench.traverse((o) => { if (o.isMesh) o.userData = { kind: 'arm' }; });
   interactive.push(slab);
@@ -491,7 +516,7 @@ export function buildWorld(scene) {
   arm.parts.forEach((m) => interactive.push(m));
 
   // ---- hidden glyph under the shrine ---------------------------------------------
-  const secretMat = new THREE.MeshBasicMaterial({ map: glyphTexture('𐤌', 'MEM', '#b02828', true), transparent: true, opacity: 0, depthWrite: false });
+  const secretMat = new THREE.MeshBasicMaterial({ map: glyphTexture('mem', 'MEM', '#b02828', true), transparent: true, opacity: 0, depthWrite: false });
   const secret = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), secretMat);
   secret.rotation.x = -Math.PI / 2;
   secret.position.set(-1.15, 0.05, -0.45);
@@ -552,6 +577,8 @@ export function buildWorld(scene) {
     screen,
     shrineFocus: new THREE.Vector3(-0.22, 1.5, -1.45),
     figureFocus: figure.position.clone().setY(1.0),
+    figureYaw: figYaw, // the photo's own facing, before it turns toward the viewer
+    bench: { group: bench, hand: handG, loose: loose[0], slot: nextSegment, top: 0.795 },
     figureMaterial: fig.material,
     setHover: (h) => (hoverId = h?.kind === 'relic' ? h.id : null),
     walkMarker: (p) => { marker.position.set(p.x, floorHeight(p.x, p.z) + 0.1, p.z); marker.userData.t = 0; },
@@ -571,8 +598,9 @@ export function buildWorld(scene) {
         if (o.isMesh && o.material && !o.material.transparent && o.material.wireframe !== undefined && o.material.visible !== false) o.material.wireframe = on;
       });
     },
-    update(t, dt) {
+    update(t, dt, camera) {
       for (const u of updaters) u(t, dt);
+      if (camera) faceViewer(camera, dt);
       if (alarm) screenLight.intensity = 3 + Math.sin(t * 8) * 2.5;
       else if (awake) screenLight.intensity = 2.5 + Math.sin(t * 20) * 0.2;
     },
@@ -778,7 +806,7 @@ function buildHologram(id, mats) {
 // Relics: each interest as a small low-poly offering in the dark
 // ---------------------------------------------------------------------------
 function buildRelic(id, sharedMats) {
-  // a stone plinth in the world, and the detailed model (full resolution) on top
+  // a stone plinth, and the model on top
   const g = new THREE.Group();
   const stone = lambert({ map: sharedMats.stoneLight.map, color: 0xd8d4cc, emissive: 0x8a8680, emissiveMap: sharedMats.stoneLight.map });
   const onPlinth = RELIC_PLINTH[id] !== 0;
@@ -787,5 +815,5 @@ function buildRelic(id, sharedMats) {
   model.position.y = onPlinth ? 0.25 : 0;
   model.rotation.y = Math.PI; // the models face +z; turn them toward the sanctum
   g.add(model);
-  return { group: g, onTake, animate };
+  return { group: g, model, onTake, animate };
 }

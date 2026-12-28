@@ -98,6 +98,12 @@ function buildRelief(img, mat) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
+  // how squarely each vertex faces the camera the photo was taken from: the
+  // photo only holds up there; on the flanks it would smear into streaks
+  const n = geo.attributes.normal;
+  const facing = new Float32Array(n.count);
+  for (let k = 0; k < n.count; k++) facing[k] = Math.abs(n.getZ(k));
+  geo.setAttribute('facing', new THREE.BufferAttribute(facing, 1));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.layers.set(FIGURE_LAYER);
   return mesh;
@@ -123,6 +129,21 @@ export function buildFigure() {
     map: tex, emissiveMap: tex, color: 0x4a4a4a, emissive: 0xffffff, emissiveIntensity: 0.95,
     alphaTest: 0.5, side: THREE.DoubleSide,
   });
+  // On the flanks, fade the photograph into plain lit cloth of the same tone,
+  // so seen from the side the figure is a shaded volume, not smeared pixels.
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float facing;\nvarying float vFacing;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacing = facing;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vFacing;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float photo = smoothstep(0.25, 0.75, vFacing);
+        diffuseColor.rgb = mix(vec3(0.12, 0.118, 0.115), diffuseColor.rgb, photo);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance *= mix(0.18, 1.0, photo);`);
+  };
+  mat.customProgramCacheKey = () => 'figure-relief';
   let body = null;
   const img = new Image();
   img.onload = () => {

@@ -1,4 +1,7 @@
 import { OPEN_SOURCE, OWNER, PROJECTS, RELICS } from './content.js';
+import { iconSVG } from './icons.js';
+
+const MEM = iconSVG('mem');
 
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -70,9 +73,9 @@ export class Terminal {
   greet() {
     const s = this.getState();
     if (s.awake) {
-      this.print('SANCTUM OS 𐤌 · all systems remember their names', 'w');
+      this.print(`SANCTUM OS ${MEM} · all systems remember their names`, 'w');
     } else {
-      this.print('SANCTUM OS 𐤌 · <span class="err">DORMANT</span>', 'w');
+      this.print(`SANCTUM OS ${MEM} · <span class="err">DORMANT</span>`, 'w');
       this.print(`inscriptions restored: ${s.read}/${PROJECTS.length}. read every pillar to wake the machine.`, 'dim');
     }
     this.print('type <b>help</b> for commands.', 'dim');
@@ -83,7 +86,7 @@ export class Terminal {
     this.out.innerHTML = '';
     this.el.hidden = false;
     await this.type([
-      ['𐤌 BIOS v0.9 · DIVINE MACHINERY', 'w'],
+      [`${MEM} BIOS v0.9 · DIVINE MACHINERY`, 'w'],
       ['memory check ......... 640K <span class="dim">(ought to be enough)</span>'],
       ['detecting relics ..... ' + this.getState().relics + '/' + RELICS.length],
       ['mounting /pillars .... ok'],
@@ -185,7 +188,7 @@ export class Terminal {
 
   run(raw, silent = false) {
     const line = raw.trim();
-    if (!silent) this.print(`<span class="dim">𐤌 ›</span> ${esc(line)}`);
+    if (!silent) this.print(`<span class="dim">${MEM} ›</span> ${esc(line)}`);
     if (!line) return;
     this.history.push(line);
     this.hi = this.history.length;

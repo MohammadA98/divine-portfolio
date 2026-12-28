@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FIGURE_LAYER } from './figure.js';
+import { ps1ify } from './ps1.js';
 
-// The relics: the owner's obsessions, each a small detailed model sitting on
-// a stone plinth in the dark. They draw in the full-resolution pass so their
-// buttons, knobs and screens read up close. Static parts are merged per
-// material, so a relic costs a handful of draw calls.
+// The relics: the owner's obsessions, each a small model sitting on a stone
+// plinth in the dark. They render in the low-res world pass with snapped
+// vertices like everything else, so they belong to the same PS1 world; the
+// detail is in the shapes, which still read through the pixels. Static parts
+// are merged per material, so a relic costs a handful of draw calls.
 //
 // Deliberately no cross shapes anywhere: the controller's face buttons are
 // plain coloured dots and its d-pad is four separate wedges.
@@ -715,6 +716,15 @@ export const RELIC_PLINTH = { flight: 0 };
 export function buildRelicModel(id, stoneMat) {
   const stone = new THREE.MeshLambertMaterial({ map: stoneMat.map, color: 0xd8d4cc, emissive: 0x605c56, emissiveMap: stoneMat.map });
   const r = BUILDERS[id](stone);
-  r.model.traverse((o) => o.layers.set(FIGURE_LAYER));
+  const seen = new Set();
+  r.model.traverse((o) => {
+    if (!o.material) return;
+    for (const m of [].concat(o.material)) {
+      if (seen.has(m)) continue;
+      seen.add(m);
+      ps1ify(m);
+      if (m.map) m.map.magFilter = m.map.minFilter = THREE.NearestFilter;
+    }
+  });
   return r;
 }

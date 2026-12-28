@@ -226,3 +226,40 @@ body.crumbling #redwash { opacity: 1; animation: redpulse 1.4s ease-in-out infin
   .help-go { margin-top: 10px; padding: 9px; }
   .hint { bottom: calc(66px + var(--safe-b)); }
 }
+
+/* Vector icons (icons.js): sized by font-size like the glyphs they replaced */
+.icon { width: 1em; height: 1em; display: inline-block; vertical-align: middle; overflow: visible; }
+.mem .icon { filter: drop-shadow(0 0 10px rgba(57,255,138,0.5)); }
+.portrait .icon { width: 0.95em; height: 0.95em; }
+
+/* Who is speaking: the portrait and frame follow the speaker */
+.portrait.boss { color: #ff3b3b; border-color: #5a0f0f; background: #120404; }
+.portrait.boss .icon { filter: drop-shadow(0 0 6px rgba(255,40,40,0.7)); animation: twitch 2.4s steps(1) infinite; }
+#dialogue.boss { border-color: #8a1f1f; }
+#dialogue.boss .dl-name { color: #ff4a4a; }
+.portrait.relic, .portrait.hollow { color: #9effc4; }
+@keyframes twitch { 0%, 92%, 100% { transform: none; } 94% { transform: translateX(2px); } 97% { transform: translateX(-2px); } }
+
+/* Choices at the end of a line of dialogue */
+.dl-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.dl-choices[hidden] { display: none; }
+.dl-choices button { font: inherit; font-size: 12px; letter-spacing: 0.12em; color: var(--green); background: #050505; border: 1px solid var(--green-dim); padding: 8px 14px; cursor: pointer; }
+.dl-choices button:hover, .dl-choices button:focus-visible { background: var(--green); color: #000; outline: none; }
+.dl-choices button.alt { color: var(--grey); border-color: var(--outline); }
+.dl-choices button .key { opacity: 0.55; margin-right: 6px; }
+
+/* Teleop: hold-to-move pad for the arm */
+#teleop { position: fixed; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translateX(-50%); z-index: 21; display: grid; grid-template-columns: auto auto auto; gap: 14px; align-items: end; background: rgba(6,6,6,0.9); border: 1px solid var(--green-dim); box-shadow: inset 0 0 0 3px #000, inset 0 0 0 4px var(--outline); padding: 12px 14px; user-select: none; -webkit-user-select: none; touch-action: none; }
+#teleop[hidden] { display: none; }
+#teleop .t-task { grid-column: 1 / -1; color: var(--text); font-size: 12px; line-height: 1.5; max-width: 420px; }
+#teleop .t-task b { color: var(--green); font-weight: normal; letter-spacing: 0.15em; }
+#teleop .t-pad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); gap: 4px; }
+#teleop .t-col { display: grid; gap: 4px; }
+#teleop button { font: inherit; font-size: 11px; letter-spacing: 0.1em; color: var(--green); background: #050505; border: 1px solid var(--green-dim); min-width: 44px; min-height: 44px; display: grid; place-items: center; cursor: pointer; touch-action: none; }
+#teleop button .icon { width: 18px; height: 18px; }
+#teleop button.on { background: var(--green); color: #000; }
+#teleop button.grip { min-width: 92px; }
+#teleop button.quit { color: var(--grey); border-color: var(--outline); }
+#teleop .t-hint { color: var(--grey); font-size: 10px; letter-spacing: 0.1em; text-align: center; }
+@media (pointer: coarse) { #teleop .t-hint { display: none; } }
+body.teleop-mode #nav, body.teleop-mode #labels { display: none; }

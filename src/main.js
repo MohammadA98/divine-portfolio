@@ -8,6 +8,9 @@ import { Terminal } from './terminal.js';
 import { OPEN_SOURCE, OWNER, PROJECTS, RELICS, INTRO, LORE, HINTS, FINALE, BOSS } from './content.js';
 import { buildBoss, buildCollapse } from './boss.js';
 import { Fight } from './fight.js';
+import { iconSVG } from './icons.js';
+import { buildOffering } from './offering.js';
+import { buildTeleop } from './teleop.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -28,6 +31,7 @@ const state = {
   bossBeaten: false,
 };
 let inBoss = false; // never saved: a reload mid-fight returns to the filled-socket moment
+let seating = false; // the relics are on their way into the hollow
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
@@ -71,7 +75,7 @@ function renderPlain() {
     OWNER.resume && `<a href="${OWNER.resume}" target="_blank" rel="noopener">Résumé</a>`,
   ].filter(Boolean).join(' · ');
   el.innerHTML = `<div class="plain-inner">
-    <header><div class="mem">𐤌</div><div><h1>${OWNER.name.toUpperCase()}</h1><p class="meta">${OWNER.title}</p></div></header>
+    <header><div class="mem">${iconSVG('mem')}</div><div><h1>${OWNER.name.toUpperCase()}</h1><p class="meta">${OWNER.title}</p></div></header>
     <p>I build machines that think and machines that move. Master's in AI; now in robotics at Evolve Robotics, working on teleoperation. I run my own Linux workstation like a product and fill my evenings with robot arms, local voice assistants and a house that deploys itself.</p>
     <p>${contact}</p>
     ${state.bossBeaten ? '<p class="done">◆ Sanctum complete. You woke the machine, found every relic and aimed the boss. Here is everything, plainly.</p>' : ''}
@@ -95,6 +99,7 @@ const webglOK = (() => {
   } catch { return false; }
 })();
 
+document.querySelectorAll('[data-icon]').forEach((el) => (el.innerHTML = iconSVG(el.dataset.icon)));
 $('toPlain').onclick = () => showPlain(true);
 if (!webglOK) {
   $('title').hidden = true;
@@ -113,6 +118,7 @@ const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 60);
 const world = buildWorld(scene);
 const rig = new CameraRig(camera, canvas);
 const boss = buildBoss(scene);
+const offering = buildOffering(scene, { socket: world.socket, relics: world.relics });
 const collapse = buildCollapse(scene, { pillars: world.pillars, fog: scene.fog, keyLight: world.keyLight, sfx: (k) => hymn.sfx(k) });
 if (import.meta.env.DEV || location.hash === "#debug") window.__dm = { THREE, scene, camera, world, rig, hymn: null };
 const hymn = new Hymn();
@@ -141,7 +147,7 @@ for (const p of world.pillars) if (state.read.has(p.id)) p.setRead();
 for (const r of world.relics) if (state.relics.has(r.id)) r.take(0);
 if (state.awake) { world.wake(); world.screen.setAwake(awakeLines()); }
 if (state.secret) world.revealSecret();
-if (state.bossBeaten) boss.restAligned();
+if (state.bossBeaten) { boss.restAligned(); offering.placeAll(); }
 
 // ---------------------------------------------------------------------------
 // HUD
@@ -160,7 +166,7 @@ function updateHUD() {
     : allR ? 'SET THE RELICS IN THE HOLLOW'
     : state.awake ? 'FIND THE RELICS'
     : 'WAKE THE MACHINE';
-  world.socket.set(state.relics.size, allR && !state.bossBeaten && !inBoss, inBoss);
+  world.socket.set(state.relics.size, allR && !state.bossBeaten && !inBoss, inBoss && !seating);
   $('muteBtn').classList.toggle('off', state.muted);
   const level = 1
     + (n > 0 || state.relics.size > 0 ? 1 : 0)
@@ -228,25 +234,43 @@ function updateLabels() {
 // ---------------------------------------------------------------------------
 // Dialogue box with typewriter text
 // ---------------------------------------------------------------------------
+// Each speaker has a portrait, so it's always clear who is talking.
+function speakerIcon(name) {
+  if (name === 'MOHAMMAD') return 'mem';
+  if (name === BOSS.name) return 'boss';
+  return { 'THE HOLLOW': 'hollow', 'THE MACHINE': 'machine', 'SO-101': 'arm' }[name] || 'relic';
+}
 const dialogue = {
   el: $('dialogue'),
   text: $('dlText'),
   name: $('dlName'),
   next: $('dlNext'),
+  portrait: $('dlPortrait'),
+  choicesEl: $('dlChoices'),
   lines: [],
+  choices: null,
   i: 0,
   typing: false,
   full: '',
   timer: null,
   resolve: null,
   get open() { return !this.el.hidden; },
-  show(lines, name = 'MOHAMMAD') {
+  get asking() { return !!this.choices && !this.choicesEl.hidden; },
+  // Resolves when the dialogue closes: with the index of the chosen option
+  // when `choices` is given (-1 if dismissed), otherwise with nothing.
+  show(lines, name = 'MOHAMMAD', choices = null) {
     return new Promise((resolve) => {
-      if (this.resolve) this.resolve();
+      if (this.resolve) this.resolve(this.choices ? -1 : undefined);
       this.lines = lines;
+      this.choices = choices;
       this.i = 0;
       this.resolve = resolve;
       this.name.textContent = name;
+      const icon = speakerIcon(name);
+      this.portrait.innerHTML = iconSVG(icon);
+      this.portrait.className = `portrait ${icon}`;
+      this.el.classList.toggle('boss', icon === 'boss');
+      this.choicesEl.hidden = true;
       this.el.hidden = false;
       hymn.duck(true);
       this._type();
@@ -271,22 +295,45 @@ const dialogue = {
     clearInterval(this.timer);
     this.text.textContent = this.full;
     this.typing = false;
+    if (this.choices && this.i === this.lines.length - 1) return this._ask();
     this.next.classList.add('ready');
+  },
+  _ask() {
+    this.choicesEl.innerHTML = '';
+    this.choices.forEach((label, k) => {
+      const b = document.createElement('button');
+      b.innerHTML = `${isTouch ? '' : `<span class="key">${k + 1}</span>`}${label}`;
+      if (k > 0) b.className = 'alt';
+      b.onclick = (e) => { e.stopPropagation(); this.choose(k); };
+      this.choicesEl.appendChild(b);
+    });
+    this.choicesEl.hidden = false;
+    if (!isTouch) this.choicesEl.firstChild.focus({ preventScroll: true });
+  },
+  choose(k) {
+    if (!this.asking || !this.choices[k]) return;
+    hymn.sfx('open');
+    this.close(k);
   },
   advance() {
     if (!this.open) return;
     if (this.typing) return this._done();
+    if (this.asking) return; // a question waits for an answer
     this.i++;
     if (this.i < this.lines.length) return this._type();
     this.close();
   },
-  close() {
+  close(result) {
     clearInterval(this.timer);
     this.el.hidden = true;
+    this.choicesEl.hidden = true;
+    this.el.classList.remove('boss');
     hymn.duck(false);
     const r = this.resolve;
+    const asked = !!this.choices;
     this.resolve = null;
-    r?.();
+    this.choices = null;
+    r?.(asked ? (result ?? -1) : undefined);
   },
 };
 dialogue.el.addEventListener('click', () => dialogue.advance());
@@ -299,12 +346,12 @@ let panelOpen = null;
 function openPanel(id) {
   const p = PROJECTS.find((x) => x.id === id);
   panelOpen = id;
-  $('pGlyph').textContent = p.glyph;
+  $('pGlyph').innerHTML = iconSVG(p.id);
   $('pTitle').textContent = p.name;
   $('pTag').textContent = p.tagline;
   $('pBody').innerHTML = p.body.map((b) => `<p>${b}</p>`).join('');
   $('pStack').innerHTML = p.stack.map((s) => `<li>${s}</li>`).join('');
-  $('pLinks').innerHTML = p.links.map((l) => `<a href="${l.url}" target="_blank" rel="noopener">${l.label} ↗</a>`).join('');
+  $('pLinks').innerHTML = p.links.map((l) => `<a href="${l.url}" target="_blank" rel="noopener">${l.label} ↗\uFE0E</a>`).join('');
   $('panel').hidden = false;
   $('panel').scrollTop = 0;
   hymn.sfx('open');
@@ -447,7 +494,7 @@ function countFigureTap() {
 async function talkToFigure() {
   closePanel();
   station = 0;
-  rig.pose({ target: world.figureFocus.clone().add(new THREE.Vector3(0, 0.2, 0)), yaw: world.figure.rotation.y - 0.1, pitch: 0.15, dist: 3.0 });
+  rig.pose({ target: world.figureFocus.clone().add(new THREE.Vector3(0, 0.2, 0)), yaw: world.figureYaw - 0.1, pitch: 0.15, dist: 3.0 });
 
   let lines;
   if (!state.metFigure) {
@@ -520,7 +567,7 @@ function interact(data) {
 }
 
 canvas.addEventListener('pointerup', (e) => {
-  if (!started || !rig.wasTap()) return;
+  if (!started || !rig.wasTap() || teleop.active) return;
   const hit = pick(e.clientX, e.clientY);
   if (hit?.kind === 'figure' && countFigureTap()) return;
   if (dialogue.open) { dialogue.advance(); return; }
@@ -608,14 +655,40 @@ async function revealSecret(fromRelics = false) {
 // ---------------------------------------------------------------------------
 // The arm
 // ---------------------------------------------------------------------------
+// After the introduction, the visitor can drive it: teleoperation in thirty
+// seconds, which explains it better than any sentence.
+const teleop = buildTeleop(scene, {
+  arm: world.arm, bench: world.bench, camera, rig,
+  sfx: (k) => hymn.sfx(k),
+  onExit: async (success) => {
+    if (success) {
+      toast('TASK COMPLETE · TELEOPERATION', 3500);
+      await dialogue.show([
+        'Nicely done. That was teleoperation: a human hand here, a robot hand somewhere else.',
+        'Record enough runs like that one and you have demonstrations. Train a policy on them and one day the arm does it alone. That is where my SO-101 is headed.',
+      ]);
+    }
+    goHome();
+  },
+});
+let armMet = false;
 async function talkToArm() {
+  if (teleop.active) return;
   closePanel();
   hymn.sfx('servo');
-  await dialogue.show([
-    'An SO-101, like the one on the pillar. I build arms like it to follow a human hand from far away.',
-    'This one is building a hand of its own. It copied the design from mine.',
-    'It is teleoperated, in theory. Nobody is holding the controller.',
-  ]);
+  const lines = armMet
+    ? ['The arm is still waiting for an operator.']
+    : [
+      'An SO-101, like the one on the pillar. I build arms like it to follow a human hand from far away.',
+      'This one is building a hand of its own. It copied the design from mine.',
+      'It is teleoperated, in theory. Nobody is holding the controller.',
+    ];
+  armMet = true;
+  const choice = await dialogue.show(lines, 'MOHAMMAD', ['Take the controls', 'Leave it be']);
+  if (choice !== 0) return;
+  station = -1;
+  teleop.start();
+  hint(isTouch ? 'hold the arrows to move · CLOSE to grip' : 'WASD to move · R / F to raise and lower · SPACE to grip', 8000);
 }
 
 // ---------------------------------------------------------------------------
@@ -640,8 +713,9 @@ async function onSocket() {
     await dialogue.show([...BOSS.socketEmpty, `You carry ${state.relics.size} of ${RELICS.length}. The rest are out in the dark.`], 'THE HOLLOW');
     return;
   }
-  await dialogue.show(BOSS.socketReady, 'THE HOLLOW');
-  startBoss(false);
+  const choice = await dialogue.show(BOSS.socketReady, 'THE HOLLOW', BOSS.socketChoices);
+  if (choice === 0) startBoss(false);
+  else hint('The hollow will wait. Touch it again when you are ready.', 5000);
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -650,15 +724,21 @@ async function startBoss(rematch) {
   if (bossStarting || inBoss) return;
   bossStarting = true;
   inBoss = true;
+  seating = !rematch;
   updateHUD();
   if (!rematch) {
     hymn.sfx('insert');
     rig.pose(SOCKET_POSE);
-    await new Promise((res) => world.socket.insert(
-      world.relics.map((r) => r.focus.clone().setY(1.2)),
-      res,
-      (i, n) => { hymn.sfx(n === RELICS.length ? 'relic' : 'tick'); toast(`${RELICS[i].interest.toUpperCase()} · ${n}/${RELICS.length}`, 900); },
-    ));
+    await sleep(700); // let the camera settle so the relics line up in front of it
+    await offering.start(camera, {
+      sfx: (k) => hymn.sfx(k),
+      shake: (a) => { rig.shake = a; setTimeout(() => (rig.shake = 0), 160); },
+      onSlot: (i, n) => {
+        if (n === RELICS.length) hymn.sfx('relic');
+        toast(`${RELICS[i].interest.toUpperCase()} · ${n}/${RELICS.length}`, 900);
+      },
+    });
+    seating = false;
     updateHUD();
     flash(0.5);
     await dialogue.show(BOSS.warning);
@@ -745,7 +825,7 @@ async function victory() {
   toast('ADHD ALIGNED · SANCTUM COMPLETE', 5000);
   await sleep(1200);
   await dialogue.show(BOSS.victoryBoss, BOSS.name);
-  rig.pose({ target: world.figureFocus.clone().add(new THREE.Vector3(0, 0.2, 0)), yaw: world.figure.rotation.y - 0.1, pitch: 0.15, dist: 3.0 });
+  rig.pose({ target: world.figureFocus.clone().add(new THREE.Vector3(0, 0.2, 0)), yaw: world.figureYaw - 0.1, pitch: 0.15, dist: 3.0 });
   hoodTurn = 1;
   await dialogue.show(BOSS.victory);
   hoodTurn = 0;
@@ -792,7 +872,7 @@ function openMenu() {
     : '<li class="unfound">◇ ??????</li>').join('');
   $('menuRelics').querySelectorAll('[data-relic]').forEach((b) => (b.onclick = () => { closeMenu(); takeRelic(b.dataset.relic); }));
   const links = [[`GitHub`, OWNER.github], ['Email', OWNER.email && `mailto:${OWNER.email}`], ['LinkedIn', OWNER.linkedin], ['Résumé', OWNER.resume]].filter(([, u]) => u);
-  $('menuLinks').innerHTML = links.map(([l, u]) => `<li><a href="${u}" target="_blank" rel="noopener"><span>${l}</span><span class="m-tag">↗</span></a></li>`).join('');
+  $('menuLinks').innerHTML = links.map(([l, u]) => `<li><a href="${u}" target="_blank" rel="noopener"><span>${l}</span><span class="m-tag">↗\uFE0E</span></a></li>`).join('');
   $('menu').hidden = false;
   hymn.sfx('open');
 }
@@ -843,6 +923,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (terminal.isOpen) return;
+  if (teleop.active && !dialogue.open && teleop.key(e, true)) return;
   konami.push(e.key.length === 1 ? e.key.toLowerCase() : e.key);
   konami = konami.slice(-KONAMI.length);
   if (konami.join() === KONAMI.join()) {
@@ -850,6 +931,17 @@ window.addEventListener('keydown', (e) => {
     world.setWireframe(wire);
     toast(wire ? 'DEBUG MODE · WIREFRAME' : 'DEBUG MODE OFF');
     return;
+  }
+  if (dialogue.asking) {
+    const focused = [...dialogue.choicesEl.children].indexOf(document.activeElement);
+    if (/^[1-9]$/.test(e.key)) { e.preventDefault(); dialogue.choose(+e.key - 1); return; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dialogue.choose(Math.max(0, focused)); return; }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Tab') {
+      e.preventDefault();
+      const n = dialogue.choicesEl.children.length;
+      dialogue.choicesEl.children[(Math.max(0, focused) + (e.key === 'ArrowLeft' ? n - 1 : 1)) % n].focus();
+      return;
+    }
   }
   if (dialogue.open && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); dialogue.advance(); return; }
   if (e.key === 'Escape') {
@@ -866,6 +958,8 @@ window.addEventListener('keydown', (e) => {
   if (e.key === '/' || e.key === '`') { e.preventDefault(); focusShrine(); }
   if (e.key === 'm') $('muteBtn').click();
 });
+
+window.addEventListener('keyup', (e) => { if (teleop.active) teleop.key(e, false); });
 
 let idleSince = performance.now();
 let hoodTurn = 0;
@@ -923,9 +1017,11 @@ function loop(now) {
   const t = clock.elapsed;
 
   const t0 = performance.now();
-  world.update(t, dt);
+  world.update(t, dt, camera);
   world.arm.update(t, dt, camera, (k) => hymn.sfx(k), false);
   boss.update(t, dt, camera);
+  offering.update(t, dt);
+  teleop.update(t, dt);
   collapse.update(t, dt);
   world.screen.draw(t);
 
@@ -956,4 +1052,4 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 updateHUD();
-if (window.__dm) Object.assign(window.__dm, { onSocket, startBoss, fight, boss, collapse, state });
+if (window.__dm) Object.assign(window.__dm, { onSocket, startBoss, fight, boss, collapse, state, offering, teleop, dialogue });

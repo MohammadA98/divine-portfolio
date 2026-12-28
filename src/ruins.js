@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lambert, basic } from './ps1.js';
 import { buildJunk } from './junk.js';
+import { buildCeiling, hitDome } from './ceiling.js';
 import { rng, marbleTexture, runeSheetTexture, runeCircleTexture, beamTexture, poolTexture } from './textures.js';
 
 // The ancient place around the sanctum: a cracked marble floor half-swallowed
@@ -295,9 +296,8 @@ export function buildRuins(scene, { avoid = [], lanes = [] }) {
   add(geos.dark, marbleDark);
   add(geos.crystal, lambert({ color: 0xf2f6ff, emissive: 0x7a8696, flatShading: true }));
 
-  // ---- shafts of light from the upper left ----------------------------------------
+  // ---- shafts of light from the upper left, through cracks in the vault -----------
   const beamTex = beamTexture();
-  const L = 18;
   const beams = [
     // [target on the floor, width, strength]
     [new THREE.Vector3(0.1, 0, -0.5), 2.0, 1.0], // onto the figure, as in the photograph
@@ -311,7 +311,12 @@ export function buildRuins(scene, { avoid = [], lanes = [] }) {
   ];
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), UP);
   const beamYaw = Math.atan2(UP.x, UP.z);
+  // each beam runs from the floor up to where it pierces the dome; that is where
+  // its crack is drawn
+  const openings = [];
   beams.forEach(([target, w, s], i) => {
+    const L = hitDome(target, UP, C) + 0.6;
+    openings.push({ at: target.clone().addScaledVector(UP, L - 0.6), size: w * 0.7, strength: s, sun: i === 0 });
     const mat = basic({ map: beamTex, color: 0xfff1dc, transparent: true, opacity: 0.34 * s, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const g = new THREE.Group();
     for (const r of [0, Math.PI / 2]) {
@@ -335,6 +340,9 @@ export function buildRuins(scene, { avoid = [], lanes = [] }) {
       poolMat.opacity = 0.5 * s * f;
     });
   });
+
+  const ceiling = buildCeiling(scene, { center: C, openings });
+  updaters.push((t) => ceiling.update(t));
 
   // a real light inside the main shaft, so the figure is lit as in the picture
   const sun = new THREE.SpotLight(0xfff2e0, 1.6, 0, 0.2, 0.6, 0);

@@ -702,6 +702,38 @@ export class Hymn {
       case 'crash':
         noise(0.6, 400 + Math.random() * 400, 0.6, 0.18, 'lowpass');
         break;
+      case 'whoosh': {
+        // a relic cutting the air on its way to the hollow
+        const n = ctx.createBufferSource();
+        n.buffer = this.noise;
+        const f = ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.Q.value = 1.2;
+        f.frequency.setValueAtTime(500, t);
+        f.frequency.exponentialRampToValueAtTime(2400, t + 0.45);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.09, t + 0.3);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+        n.connect(f).connect(g).connect(this.dry);
+        n.start(t, Math.random());
+        n.stop(t + 0.6);
+        break;
+      }
+      case 'slam': {
+        // stone into stone: a thud, a crack, and grit settling
+        const o = tone(70, 0.35, 'sine', 0.35);
+        o.frequency.setValueAtTime(110, t);
+        o.frequency.exponentialRampToValueAtTime(40, t + 0.3);
+        noise(0.08, 1800, 0.8, 0.22);
+        noise(0.5, 300, 0.5, 0.16, 'lowpass');
+        noise(0.4, 4200, 1.5, 0.03, 'bandpass', t + 0.08);
+        break;
+      }
+      case 'grip':
+        tone(640, 0.05, 'square', 0.03);
+        noise(0.04, 3200, 2, 0.05, 'bandpass', t + 0.03);
+        break;
       case 'hit':
         tone(55, 0.6, 'sine', 0.5);
         noise(0.4, 1200, 0.5, 0.25);

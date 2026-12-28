@@ -7,7 +7,7 @@
   <title>Mohammad · Divine Machinery</title>
   <meta name="claude:search" content="An explorable 3D portfolio rendered like a PlayStation 1 game: a hooded figure types at a stone terminal in a dark ruined temple, ringed by broken pillars that each hold a glowing project hologram. Visitors tap pillars to read projects, talk to the figure, hunt hidden relics and wake the terminal, over procedurally synthesized choir and synthwave music. Retro low-poly, dithered, monochrome with phosphor green." />
   <meta name="description" content="Mohammad: software engineer, M.S. in AI, robotics. An explorable PS1-style sanctum of projects: Bee AI, an SO-101 robot arm, a local voice assistant, a self-deploying homelab and more." />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%230a0a0a'/><text x='16' y='24' font-size='22' text-anchor='middle' fill='%2339ff8a'>𐤌</text></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%230a0a0a'/><path d='M7.7 12.2 L12.2 18.6 L16 13.4 L19.8 18.6 L25 10.9 Q23 22.4 14.7 28.8' fill='none' stroke='%2339ff8a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
 </head>
 <body>
   <canvas id="gl" aria-hidden="true"></canvas>
@@ -16,11 +16,11 @@
   <!-- Title -->
   <section id="title" class="screen">
     <div class="title-inner">
-      <div class="mem">𐤌</div>
+      <div class="mem" data-icon="mem"></div>
       <h1>DIVINE MACHINERY</h1>
       <p class="sub">the sanctum of Mohammad</p>
       <button id="start" class="blink">PRESS START</button>
-      <p id="memcard" class="memcard" hidden>MEMORY CARD 𐤌 · progress restored</p>
+      <p id="memcard" class="memcard" hidden>MEMORY CARD <span data-icon="mem"></span> · progress restored</p>
       <p class="fine">sound on · <button id="howBtn" class="link inline">how to play</button></p>
       <button id="toPlain" class="link">skip the ritual: plain portfolio →</button>
     </div>
@@ -36,14 +36,14 @@
     <div class="hud-buttons">
       <button id="helpBtn" title="How to play" aria-label="How to play">?</button>
       <button id="muteBtn" title="Music on/off" aria-label="Toggle music">♪</button>
-      <button id="menuBtn" title="Menu" aria-label="Open menu">𐤌</button>
+      <button id="menuBtn" title="Menu" aria-label="Open menu" data-icon="mem"></button>
     </div>
   </header>
 
   <nav id="nav" hidden>
-    <button id="prevBtn" aria-label="Previous pillar">◀</button>
+    <button id="prevBtn" aria-label="Previous pillar">◀&#xFE0E;</button>
     <button id="homeBtn">SANCTUM</button>
-    <button id="nextBtn" aria-label="Next pillar">▶</button>
+    <button id="nextBtn" aria-label="Next pillar">▶&#xFE0E;</button>
   </nav>
 
   <div id="hint" class="hint" hidden></div>
@@ -52,10 +52,11 @@
 
   <!-- Dialogue -->
   <div id="dialogue" hidden role="dialog" aria-live="polite">
-    <div class="portrait">𐤌</div>
+    <div class="portrait" id="dlPortrait"></div>
     <div class="dl-body">
       <div class="dl-name" id="dlName">MOHAMMAD</div>
       <div class="dl-text" id="dlText"></div>
+      <div class="dl-choices" id="dlChoices" hidden></div>
     </div>
     <div class="dl-next" id="dlNext">▼</div>
   </div>
@@ -78,10 +79,10 @@
   <!-- Terminal -->
   <section id="terminal" hidden role="dialog" aria-label="Shrine terminal">
     <div class="term-frame">
-      <div class="term-bar"><span>𐤌 sanctum://terminal</span><button id="termClose" aria-label="Close">✕</button></div>
+      <div class="term-bar"><span><span data-icon="mem"></span> sanctum://terminal</span><button id="termClose" aria-label="Close">✕</button></div>
       <div class="term-out" id="termOut"></div>
       <form id="termForm" autocomplete="off">
-        <span class="prompt">𐤌 ›</span>
+        <span class="prompt"><span data-icon="mem"></span> ›</span>
         <input id="termIn" spellcheck="false" autocapitalize="off" aria-label="Command" />
       </form>
     </div>
@@ -105,7 +106,7 @@
         <div><span class="k" data-touch="drag" data-mouse="drag">drag</span> to look around</div>
         <div><span class="k" data-touch="pinch" data-mouse="scroll">scroll</span> to zoom</div>
         <div><span class="k">SANCTUM</span> takes you back home</div>
-        <div><span class="k">𐤌</span> menu: every project, relic &amp; the plain portfolio</div>
+        <div><span class="k"><span data-icon="mem"></span></span> menu: every project, relic &amp; the plain portfolio</div>
       </div>
       <button id="helpGo" class="help-go">GOT IT</button>
     </div>
@@ -115,7 +116,7 @@
   <section id="menu" hidden role="dialog" aria-label="Menu">
     <div class="menu-inner">
       <button class="close" id="menuClose" aria-label="Close">✕</button>
-      <h2>𐤌 INDEX</h2>
+      <h2><span data-icon="mem"></span> INDEX</h2>
       <h3>Works</h3>
       <ul id="menuProjects"></ul>
       <h3>Relics found</h3>

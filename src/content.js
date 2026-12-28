@@ -3,7 +3,6 @@
 
 export const OWNER = {
   name: 'Mohammad',
-  glyph: '𐤌',
   title: 'Software engineer · M.S. in AI · robotics at Evolve Robotics',
   github: 'https://github.com/MohammadA98',
   email: '', // TODO: add a public contact address if you want one shown
@@ -11,12 +10,11 @@ export const OWNER = {
   linkedin: '', // TODO
 };
 
-// Seven pillars, one per project. `glyph` is drawn on the pillar's floating tablet.
+// The pillars, one per project. Each pillar's icon is drawn from icons.js by id.
 export const PROJECTS = [
   {
     id: 'bee',
     name: 'Bee AI',
-    glyph: '⬡',
     tagline: 'Production AI agents without a DevOps team.',
     body: [
       'A SaaS platform where a small business picks a template, chooses skills, connects its tools, sets a budget and deploys a working agent in about a minute.',
@@ -29,7 +27,6 @@ export const PROJECTS = [
   {
     id: 'arm',
     name: 'SO-101 Arm',
-    glyph: '⟁',
     tagline: 'A 3D-printed robot arm learning by imitation.',
     body: [
       'Printed every part, wired six STS3215 servos on one daisy chain, wrote the motor IDs, calibrated the joints and drove it live from an Xbox controller.',
@@ -41,7 +38,6 @@ export const PROJECTS = [
   {
     id: 'glados',
     name: 'Chell',
-    glyph: '◉',
     tagline: 'A fully local voice assistant that will drive the arm.',
     body: [
       'Speech in, speech out, a local LLM in between, and no cloud API anywhere in the loop.',
@@ -53,7 +49,6 @@ export const PROJECTS = [
   {
     id: 'homepi',
     name: 'homepi',
-    glyph: '⌂',
     tagline: 'A Raspberry Pi that runs the house and deploys itself.',
     body: [
       'Pi-hole for the whole network and Home Assistant bridged into Apple Home: lights, TV inputs, and the athan on a HomePod at each prayer time.',
@@ -65,7 +60,6 @@ export const PROJECTS = [
   {
     id: 'ferry',
     name: 'Ferry',
-    glyph: '⛴',
     tagline: 'PC games you already own, running natively on iPhone.',
     body: [
       'A Rust desktop companion scans your Steam library, detects each game\'s engine and ferries the supported ones to a sideloaded iPhone player that runs the game\'s own engine natively. Saves sync back.',
@@ -77,7 +71,6 @@ export const PROJECTS = [
   {
     id: 'workstation',
     name: 'The Machine',
-    glyph: '𐤌',
     tagline: 'A Linux workstation treated as a product.',
     body: [
       'CachyOS with Hyprland configured in Lua, a custom shell themed "Divine Machinery" (the look of this page), btrfs snapshots and dotfiles in version control.',
@@ -89,7 +82,6 @@ export const PROJECTS = [
   {
     id: 'torrent',
     name: 'Kill Switch',
-    glyph: '⏚',
     tagline: 'One app on a VPN, the rest of the PC off it.',
     body: [
       'qBittorrent lives inside Gluetun\'s network namespace, so it has no network except the WireGuard tunnel. Outbound traffic is dropped at the firewall unless it rides the tunnel.',
@@ -101,7 +93,6 @@ export const PROJECTS = [
   {
     id: 'asl',
     name: 'ASL Subtitles',
-    glyph: '∿',
     tagline: 'Sign on your webcam; live subtitles appear on your call.',
     body: [
       'Sign in American Sign Language on your webcam and live subtitles are burned into your video, which is republished as a virtual camera, so Zoom, Discord and Meet see it as a regular webcam.',
@@ -114,7 +105,6 @@ export const PROJECTS = [
   {
     id: 'vrcv',
     name: 'VR Vision Suite',
-    glyph: '◎',
     tagline: 'Computer vision inside VR and AR, on Meta Quest.',
     body: [
       'Four connected projects. A CNN sketch-recognition API trained on Google\'s QuickDraw (55 classes, about 90% validation accuracy, 20 to 50 ms inference). A YOLOv8 object-detection API.',
@@ -126,7 +116,6 @@ export const PROJECTS = [
   {
     id: 'digits',
     name: 'Digit Oracle',
-    glyph: '7',
     tagline: 'Handwritten digits: SVM versus CNN.',
     body: [
       'Handwritten digits stored as 32 by 32 binary images encoded in text. Parsed, reshaped and normalized, then put to two models: a support vector machine on flattened pixels and a convolutional network in Keras.',
@@ -138,7 +127,6 @@ export const PROJECTS = [
   {
     id: 'sentiment',
     name: 'Sentiment Scales',
-    glyph: '≈',
     tagline: 'A lexicon versus a learned model, on real reviews.',
     body: [
       'Amazon, IMDB and Yelp reviews scored two ways: VADER, a lexicon-based analyzer, against a logistic-regression classifier trained on the labelled sentences.',
@@ -150,7 +138,6 @@ export const PROJECTS = [
   {
     id: 'stock',
     name: 'Market Augury',
-    glyph: '↗',
     tagline: 'Three ways to predict a stock, measured honestly.',
     body: [
       'A team project forecasting closing prices with linear regression, an LSTM and ARIMA, compared by RMSE and R². I built the walk-forward linear-regression model.',
@@ -247,12 +234,12 @@ export const LORE = [
 ];
 
 export const HINTS = {
-  noneRead: 'Start with the tallest pillar, behind me. Bee AI is my company in the making.',
+  noneRead: 'Each pillar holds one of my works. Wander between them in any order you like.',
   someRead: (n, total) => `${n} of ${total} inscriptions restored. The machine stirs. Read the rest and it will wake.`,
   allRead: (relics, total) => relics < total
-    ? `The machine is awake. If you are the curious kind, ${total - relics} relics still hide in the dark. Turn around.`
+    ? `The machine is awake. If you are the curious kind, ${total - relics} relics still hide in the dark around the ruins.`
     : 'Every relic found. The hollow in the rock above the shrine is waiting. I would brace myself.',
-  relicTip: 'Something is buried in the sand behind you. The Warthog does not stay quiet when touched.',
+  relicTip: 'Relics hide out in the dark, past the pillars. Look for the red glints. The Warthog does not stay quiet when touched.',
   socketTip: 'Nine relics. Nine obsessions. There is a hollow in the rock above the shrine. Put them together and see what wakes up.',
 };
 
@@ -276,9 +263,10 @@ export const BOSS = {
     'A circular hollow, cut into the rock above the shrine. Nine notches around the rim.',
     'Each notch is shaped like something you might find in the dark.',
   ],
+  socketChoices: ['Set the relics', 'Not yet'],
   socketReady: [
     'Nine relics. Nine obsessions. They hum when they are close together.',
-    'Place them in the hollow?',
+    'Set them in the hollow?',
   ],
   warning: [
     'Wait.',
