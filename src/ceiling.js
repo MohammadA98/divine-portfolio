@@ -2,18 +2,19 @@ import * as THREE from 'three';
 import { basic, lambert } from './ps1.js';
 import { rng } from './textures.js';
 
-// The vault over the sanctum: a low dome laid in courses of the same grey
-// stone as the shrine and the pillars. Where the roof gave way, whole blocks
-// have fallen out and their neighbours are broken off along jagged lines;
-// through the holes is open sky. Every shaft of light in the ruins falls
-// through one of them.
+// The vault over the sanctum: a Roman dome of pale travertine, coffered in
+// rings of recessed panels that shrink toward an oculus at the crown. Parts of
+// it have fallen in. At each break the thin coffer floors went first, then the
+// rough concrete core; through the holes is open sky, and every shaft of light
+// in the ruins falls through one of them.
 //
 // The vault is one mesh with one canvas texture, mapped from above (u, v come
 // from world x, z), so a hole is cut exactly where a beam meets the stone.
 // Holes are transparent texels (alpha-tested); a bright sky dome sits behind.
 
 const R = 30; // footprint radius
-const PEAK = 12.5; // height at the centre
+export const PEAK = 12.5; // height at the crown
+const OCULUS = 1.8; // radius of the round opening at the crown, metres
 const S = 1024; // texture size
 
 export function domeHeight(x, z, center) {
@@ -32,7 +33,7 @@ export function hitDome(from, dir, center) {
   return hi;
 }
 
-// openings: [{ at: Vector3 on the dome, size: metres, strength: 0..1, sun?: bool }]
+// openings: [{ at: Vector3 on the dome, size: metres, strength: 0..1, sun?: bool, oculus?: bool }]
 export function buildCeiling(scene, { center, openings, seed = 9 }) {
   const rand = rng(seed);
   const c = document.createElement('canvas');
@@ -41,25 +42,31 @@ export function buildCeiling(scene, { center, openings, seed = 9 }) {
   const m2px = S / (2 * R);
   const px = (x, z) => [((x - center.x) / R * 0.5 + 0.5) * S, (1 - ((z - center.z) / R * 0.5 + 0.5)) * S];
 
-  // ---- the holes: an irregular outline around each opening, in pixels --------
+  // ---- the holes ---------------------------------------------------------------
+  // Broken holes have a ragged outline at three scales; the oculus at the
+  // crown is a clean circle, as built.
   const holes = openings.map((o) => {
     const [cx, cy] = px(o.at.x, o.at.z);
-    return { cx, cy, sun: !!o.sun, r: Math.max(9, o.size * m2px * 1.15), ph1: rand() * 6, ph2: rand() * 6, stretch: 0.75 + rand() * 0.5, ang: rand() * Math.PI };
+    return {
+      cx, cy, sun: !!o.sun, oculus: !!o.oculus,
+      r: o.oculus ? OCULUS * m2px : Math.max(10, o.size * m2px * 1.4),
+      ph1: rand() * 6, ph2: rand() * 6, ph3: rand() * 6, stretch: 0.75 + rand() * 0.5, ang: rand() * Math.PI,
+    };
   });
-  // how far inside a hole's outline a point is: < 1 means inside
+  // how far out from a hole's centre a point is, in units of its edge: < 1 is open sky
   const holeDepth = (h, x, y) => {
     const dx = x - h.cx, dy = y - h.cy;
+    if (h.oculus) return Math.hypot(dx, dy) / h.r;
     const lx = (dx * Math.cos(h.ang) + dy * Math.sin(h.ang)) / h.stretch;
     const ly = -dx * Math.sin(h.ang) + dy * Math.cos(h.ang);
     const a = Math.atan2(ly, lx);
-    const edge = h.r * (0.82 + Math.sin(a * 3 + h.ph1) * 0.16 + Math.sin(a * 7 + h.ph2) * 0.08);
+    const edge = h.r * (0.8 + Math.sin(a * 3 + h.ph1) * 0.15 + Math.sin(a * 7 + h.ph2) * 0.08 + Math.sin(a * 17 + h.ph3) * 0.04);
     return Math.hypot(lx, ly) / edge;
   };
   const nearestHole = (x, y) => {
     let best = 9, bh = null;
     for (const h of holes) {
-      // cheap reject: holes are at most ~1.3 r across, and the light spill
-      // reaches 2.4 r, so anything further is simply stone
+      // cheap reject: nothing about a hole reaches past 3 r
       const dx = x - h.cx, dy = y - h.cy;
       if (dx * dx + dy * dy > h.r * h.r * 9) continue;
       const d = holeDepth(h, x, y);
@@ -68,74 +75,120 @@ export function buildCeiling(scene, { center, openings, seed = 9 }) {
     return [best, bh];
   };
 
-  // ---- courses of ashlar, the same stone as the sanctum ---------------------------
-  const BH = 8; // course height in px (about half a metre)
-  const BW = 17; // block length
-  const rowShift = Array.from({ length: Math.ceil(S / BH) + 1 }, () => Math.floor(rand() * BW));
+  // ---- coffers, as in a Roman dome ------------------------------------------------
+  // Rings of recessed square panels between ribs. Every ring has the same
+  // number of coffers, so they shrink toward the crown. Ring edges are spaced
+  // by distance along the curved surface, so the coffers come out square.
+  const N = 28;
+  const arc = (r) => { // distance along the dome from the crown to planar radius r
+    let len = 0, prevY = PEAK, prevR = 0;
+    for (let k = 1; k <= 40; k++) {
+      const rr = (r * k) / 40, y = PEAK * Math.sqrt(Math.max(0, 1 - (rr / R) ** 2));
+      len += Math.hypot(rr - prevR, y - prevY); prevR = rr; prevY = y;
+    }
+    return len;
+  };
+  const rings = [OCULUS + 0.9];
+  while (rings[rings.length - 1] < R * 0.92) {
+    const r0 = rings[rings.length - 1];
+    const want = (2 * Math.PI * r0) / N * 1.05; // a coffer's width at this ring
+    let r1 = r0 + 0.1;
+    while (r1 < R && arc(r1) - arc(r0) < want) r1 += 0.05;
+    rings.push(r1);
+  }
+  const RIB = 0.13; // rib width, as a fraction of a cell
+
   const hash = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
   const img = g.createImageData(S, S);
   const d = img.data;
   const open = new Uint8Array(S * S);
+  const half = S / 2;
   for (let y = 0; y < S; y++) {
-    const row = Math.floor(y / BH);
-    const yIn = y - row * BH;
     for (let x = 0; x < S; x++) {
-      const xs = x + rowShift[row];
-      const col = Math.floor(xs / BW);
-      const xIn = xs - col * BW;
-      // a block falls out whole if its centre is inside a hole; the blocks
-      // around it break off where the outline cuts through them
-      const bcx = col * BW + BW / 2 - rowShift[row], bcy = row * BH + BH / 2;
-      const [dBlock] = nearestHole(bcx, bcy);
-      const [dPix, hole] = nearestHole(x, y);
       const k = (y * S + x) * 4;
-      if (dBlock < 1 || dPix < 0.78) { open[y * S + x] = 1; d[k + 3] = 0; continue; }
-      const id = hash(col, row);
-      let v = 112 + id * 70 + (hash(x, y) - 0.5) * 26;
-      // mortar, with a lit upper lip and a shadowed lower edge on each course
-      if (xIn === 0 || yIn === 0) v = 40;
-      else if (yIn === 1) v *= 1.12;
-      else if (yIn === BH - 1) v *= 0.72;
-      // daylight spills onto the stone around each hole
-      if (hole) v *= 1 + 0.9 * Math.max(0, 1 - (dPix - 0.78) / 1.6) * (hole.sun ? 1.3 : 1);
-      // the far edges of the vault fall into darkness
-      const rr = Math.hypot(x / S - 0.5, y / S - 0.5) * 2;
-      v *= 1 - THREE.MathUtils.smoothstep(rr, 0.6, 0.97);
-      d[k] = Math.min(255, v); d[k + 1] = Math.min(255, v * 0.98); d[k + 2] = Math.min(255, v * 0.93); d[k + 3] = 255;
+      const rm = Math.hypot(x - half, y - half) / m2px; // metres from the crown, in plan
+      const [dh, hole] = nearestHole(x, y);
+      if (dh < 1) { open[y * S + x] = 1; d[k + 3] = 0; continue; }
+      // travertine, stained by centuries of water
+      const stain = Math.sin(x * 0.021 + Math.sin(y * 0.013) * 2.5) * Math.cos(y * 0.017 - x * 0.006);
+      let v = 182 + stain * 14 + (hash(x, y) - 0.5) * 20;
+      let warm = 1;
+      let face = 'rib';
+      if (rm < OCULUS + 0.9) {
+        // the bronze-edged ring around the oculus
+        const t = (rm - OCULUS) / 0.9;
+        v *= t < 0.15 ? 0.55 : t < 0.35 ? 1.12 : t < 0.5 ? 0.8 : t < 0.8 ? 1.05 : 0.85;
+        if (t < 0.15) warm = 1.15;
+      } else {
+        let ri = 0;
+        while (ri < rings.length - 1 && rings[ri + 1] < rm) ri++;
+        if (ri < rings.length - 1) {
+          const fr = (rm - rings[ri]) / (rings[ri + 1] - rings[ri]);
+          const th = (Math.atan2(y - half, x - half) / (Math.PI * 2) + 1) * N;
+          const fa = th - Math.floor(th);
+          const inR = Math.min(fr, 1 - fr), inA = Math.min(fa, 1 - fa);
+          if (inR > RIB / 2 && inA > RIB / 2) {
+            // inside a coffer: three stepped frames down to the floor
+            const e = Math.min(inR, inA) - RIB / 2;
+            const step = e < 0.07 ? 0 : e < 0.14 ? 1 : 2;
+            const radial = inR < inA; // nearest edge runs around the ring
+            if (step === 2) { v *= 0.72; face = 'floor'; }
+            else if (radial) v *= fr < 0.5 ? 1.08 - step * 0.1 : 0.62 - step * 0.06; // crown side lit, rim side shadowed
+            else v *= 0.85 - step * 0.08;
+            if (face !== 'floor') face = 'step';
+          }
+        }
+      }
+      // broken edges: the thin coffer floors fell first, then the rough concrete
+      // core of the vault shows in a band around each break
+      if (hole && !hole.oculus) {
+        if (face === 'floor' && dh < 1.3) { open[y * S + x] = 1; d[k + 3] = 0; continue; }
+        if (dh < 1.16) {
+          const pebble = hash(x * 3, y * 7);
+          v = pebble > 0.86 ? 150 : 92 + pebble * 40;
+          warm = 0.92;
+        }
+      }
+      // daylight spilling onto the stone around each opening
+      if (hole) v *= 1 + 0.8 * Math.max(0, 1 - (dh - 1) / 1.5) * (hole.sun ? 1.3 : 1);
+      // the far reaches of the vault fall into darkness
+      v *= 1 - THREE.MathUtils.smoothstep(rm / R, 0.62, 0.97);
+      d[k] = Math.min(255, v * 1.02 * warm); d[k + 1] = Math.min(255, v * 0.97); d[k + 2] = Math.min(255, v * 0.88 / warm); d[k + 3] = 255;
     }
   }
-  // a dark broken edge around every hole: the thickness of the vault in shadow
+  // a dark lip on every break: the thickness of the vault, in shadow
   for (const h of holes) {
-    const x0 = Math.max(1, Math.floor(h.cx - h.r * 2.2)), x1 = Math.min(S - 2, Math.ceil(h.cx + h.r * 2.2));
-    const y0 = Math.max(1, Math.floor(h.cy - h.r * 2.2)), y1 = Math.min(S - 2, Math.ceil(h.cy + h.r * 2.2));
+    const x0 = Math.max(2, Math.floor(h.cx - h.r * 2)), x1 = Math.min(S - 3, Math.ceil(h.cx + h.r * 2));
+    const y0 = Math.max(2, Math.floor(h.cy - h.r * 2)), y1 = Math.min(S - 3, Math.ceil(h.cy + h.r * 2));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const i = y * S + x;
       if (open[i]) continue;
       let near = 0;
       for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (open[i + dy * S + dx]) near = Math.max(near, 3 - Math.max(Math.abs(dx), Math.abs(dy)));
       if (!near) continue;
-      const f = near === 2 ? 0.35 : near === 1 ? 0.65 : 0.2;
+      const f = near === 2 ? 0.35 : near === 1 ? 0.6 : 0.2;
       d[i * 4] *= f; d[i * 4 + 1] *= f; d[i * 4 + 2] *= f;
     }
   }
   g.putImageData(img, 0, 0);
 
-  // ---- cracks running out from the holes through the stone ------------------------
+  // ---- cracks running out from the breaks ------------------------------------------
   g.globalCompositeOperation = 'source-atop'; // never paint into the holes
   g.lineCap = 'round';
-  g.strokeStyle = 'rgba(20,18,16,0.85)';
+  g.strokeStyle = 'rgba(40,34,28,0.8)';
   for (const h of holes) {
+    if (h.oculus) continue;
     const n = 3 + Math.floor(rand() * 3);
     for (let k = 0; k < n; k++) {
       let a = rand() * Math.PI * 2;
-      let x = h.cx + Math.cos(a) * h.r * 0.8, y = h.cy + Math.sin(a) * h.r * 0.8;
-      g.lineWidth = 1.6;
+      let x = h.cx + Math.cos(a) * h.r, y = h.cy + Math.sin(a) * h.r;
+      g.lineWidth = 1.3;
       g.beginPath();
       g.moveTo(x, y);
-      const len = 4 + Math.floor(rand() * 6);
+      const len = 4 + Math.floor(rand() * 7);
       for (let j = 0; j < len; j++) {
         a += (rand() - 0.5) * 0.9;
-        x += Math.cos(a) * 7; y += Math.sin(a) * 7;
+        x += Math.cos(a) * 6; y += Math.sin(a) * 6;
         g.lineTo(x, y);
       }
       g.stroke();

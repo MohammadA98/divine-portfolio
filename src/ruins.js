@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lambert, basic } from './ps1.js';
 import { buildJunk } from './junk.js';
-import { buildCeiling, hitDome } from './ceiling.js';
+import { buildCeiling, hitDome, PEAK } from './ceiling.js';
 import { rng, marbleTexture, runeSheetTexture, runeCircleTexture, beamTexture, poolTexture } from './textures.js';
 
 // The ancient place around the sanctum: a cracked marble floor half-swallowed
@@ -308,6 +308,8 @@ export function buildRuins(scene, { avoid = [], lanes = [] }) {
     [new THREE.Vector3(-10, 0, -2), 2.2, 0.55],
     [new THREE.Vector3(9, 0, -4), 1.6, 0.5],
     [new THREE.Vector3(-5, 0, 6), 1.8, 0.45],
+    // through the oculus at the crown of the dome
+    [new THREE.Vector3(C.x, 0, C.z).addScaledVector(UP, -PEAK / UP.y).setY(0), 2.4, 0.6],
   ];
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), UP);
   const beamYaw = Math.atan2(UP.x, UP.z);
@@ -316,7 +318,7 @@ export function buildRuins(scene, { avoid = [], lanes = [] }) {
   const openings = [];
   beams.forEach(([target, w, s], i) => {
     const L = hitDome(target, UP, C) + 0.6;
-    openings.push({ at: target.clone().addScaledVector(UP, L - 0.6), size: w * 0.7, strength: s, sun: i === 0 });
+    openings.push({ at: target.clone().addScaledVector(UP, L - 0.6), size: w * 0.7, strength: s, sun: i === 0, oculus: i === beams.length - 1 });
     const mat = basic({ map: beamTex, color: 0xfff1dc, transparent: true, opacity: 0.34 * s, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const g = new THREE.Group();
     for (const r of [0, Math.PI / 2]) {
