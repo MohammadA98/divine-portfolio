@@ -11,7 +11,7 @@ const MEM = [['M24 38 L38 58 L50 42 L62 58 L78 34 Q72 70 46 90']];
 export const ICONS = {
   // ---- speakers ----------------------------------------------------------------
   mem: MEM,
-  // ADHD: an eye that never closes, ringed by browser tabs pulling it every way
+  // Aydi-Achdi: an eye that never closes, ringed by browser tabs pulling it every way
   boss: [
     ['M14 50 Q50 18 86 50 Q50 82 14 50 Z'],
     ['M50 38 L56 50 L50 62 L44 50 Z', true],

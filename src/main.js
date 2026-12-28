@@ -161,7 +161,7 @@ function updateHUD() {
   $('inscr').parentElement.classList.toggle('done', n === PROJECTS.length);
   $('relicCount').parentElement.classList.toggle('done', state.relics.size === RELICS.length);
   const allR = state.relics.size === RELICS.length;
-  $('objTitle').textContent = inBoss ? 'DEFEAT ADHD'
+  $('objTitle').textContent = inBoss ? `DEFEAT ${BOSS.name}`
     : state.bossBeaten ? 'SANCTUM COMPLETE'
     : allR ? 'SET THE RELICS IN THE HOLLOW'
     : state.awake ? 'FIND THE RELICS'
@@ -822,7 +822,7 @@ async function victory() {
   await sleep(1800);
   terminal.close();
   rig.pose(BOSS_POSE);
-  toast('ADHD ALIGNED · SANCTUM COMPLETE', 5000);
+  toast(`${BOSS.name} ALIGNED · SANCTUM COMPLETE`, 5000);
   await sleep(1200);
   await dialogue.show(BOSS.victoryBoss, BOSS.name);
   rig.pose({ target: world.figureFocus.clone().add(new THREE.Vector3(0, 0.2, 0)), yaw: world.figureYaw - 0.1, pitch: 0.15, dist: 3.0 });

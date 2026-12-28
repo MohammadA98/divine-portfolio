@@ -171,7 +171,7 @@ export class Terminal {
       fight: () => {
         if (!st.bossBeaten) return '<span class="dim">nothing to fight yet. fill the hollow in the rock above the shrine.</span>';
         setTimeout(() => this.onFight?.(), 300);
-        return '<span class="err">summoning ADHD for a rematch...</span>';
+        return '<span class="err">summoning AYDI-ACHDI for a rematch...</span>';
       },
       rm: () => '<span class="err">the sanctum has snapshots. nice try.</span>',
       exit: () => { setTimeout(() => this.close(), 150); return 'farewell.'; },

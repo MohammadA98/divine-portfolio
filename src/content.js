@@ -250,12 +250,12 @@ export const FINALE = [
 ];
 
 // ---------------------------------------------------------------------------
-// The boss: ADHD, Lord of a Thousand Tabs. Fought through the terminal.
+// The boss: Aydi-Achdi (say it aloud: ADHD), Lord of a Thousand Tabs. Fought through the terminal.
 // Each round is a distraction; the first option is the right answer (the
 // order is shuffled at runtime). Nine hits, one per relic.
 // ---------------------------------------------------------------------------
 export const BOSS = {
-  name: 'ADHD',
+  name: 'AYDI-ACHDI', // an ancient name; said quickly, it is ADHD
   title: 'LORD OF A THOUSAND TABS',
   hp: 9,
   focus: 3,
@@ -274,7 +274,8 @@ export const BOSS = {
     'Together they are loud. Something lives in that noise.',
   ],
   rise: [
-    'I AM ADHD. LORD OF A THOUSAND TABS.',
+    'I AM AYDI-ACHDI. LORD OF A THOUSAND TABS.',
+    'SAY MY NAME QUICKLY, MORTAL. YOU KNOW ME.',
     'EVERY IDEA HE NEVER FINISHED. EVERY THREE-IN-THE-MORNING REWRITE. EVERY "QUICK" SIDE PROJECT.',
     'YOU THOUGHT THESE PILLARS WERE HIS? I GAVE HIM EVERY ONE OF THEM.',
     'AND NOW I WILL MAKE YOU WATCH THEM FALL.',
@@ -296,22 +297,24 @@ export const BOSS = {
   ],
   phase2: 'ENOUGH. LET ME SHOW YOU HOW MANY TABS I REALLY HAVE.',
   phase3: 'HYPERFOCUS. NOW I AM EVERYTHING YOU ARE LOOKING AT.',
+  // Everyday distractions anyone has met. The focused answer is always the
+  // one that gets back to the task, so a first-time visitor can win on sight.
   rounds: [
-    { threat: 'NEW IDEA: a smart mirror that critiques your posture.', options: ['Write it in the inbox. Back to the task.', 'Order a two-way mirror tonight.', 'Start a repo called mirror-mirror.'] },
-    { threat: '37 unread notifications.', options: ['Silence everything for an hour.', 'Read them all. One might be urgent.', 'Reply to the group chat first.'] },
-    { threat: 'What if Bee AI were rewritten in Rust?', options: ['Ship the TypeScript version first.', 'cargo new bee-ai-rs', 'Reread the Rust book, cover to cover.'] },
-    { threat: 'It is 3 AM and the dotfiles could be prettier.', options: ['Commit what works. Sleep.', 'Re-theme the bar. Again.', 'Switch window managers, just to compare.'] },
-    { threat: 'A new filament colour has been released.', options: ['Finish the print already in the queue.', 'Buy six spools.', 'Redesign the part so it needs the new colour.'] },
-    { threat: 'You opened one tab to check one thing. There are now 112 tabs.', options: ['Close everything except the task.', 'Bookmark all of them into a folder called "later".', 'Install a tab manager and configure it.'] },
-    { threat: 'Four hours gone choosing a font.', options: ['Timebox it: 25 minutes, then decide.', 'Try forty more fonts.', 'Design your own font.'] },
-    { threat: 'The robot arm could also make coffee.', options: ['Note it. Finish the calibration.', 'Buy a moka pot for testing.', 'Order a second arm.'] },
-    { threat: 'A 600-comment thread about something unrelated.', options: ['Close it. Read it after shipping.', 'Read every comment.', 'Write a reply that turns into an essay.'] },
+    { threat: 'Your phone buzzes. Then buzzes again.', options: ['Turn it face down and keep going.', 'Check it. It might be important.', 'Reply to everything while you are there.'] },
+    { threat: 'A brilliant new idea arrives mid-task.', options: ['Write it down. Come back to it later.', 'Drop everything and start it now.', 'Spend an hour planning it in detail.'] },
+    { threat: 'You opened one tab to check one thing. There are now 112 tabs.', options: ['Close everything except the task.', 'Bookmark them all into a folder called "later".', 'Read just one more. Then another.'] },
+    { threat: 'It is 3 AM and you are still tweaking something that already works.', options: ['Save what works. Sleep.', 'One more tweak. Then one more.', 'Start over from scratch, but better.'] },
+    { threat: 'Four hours gone choosing a font.', options: ['Give it 25 minutes, then decide.', 'Try forty more fonts.', 'Design your own font.'] },
     { threat: 'The to-do list has 214 items.', options: ['Pick one. Do the smallest step.', 'Move the list to a better app.', 'Colour-code all 214.'] },
-    { threat: 'A brand new side project, perfectly shaped.', options: ['Ask: does it serve the job, Bee AI, or the machine?', 'Buy the domain name.', 'Spend the weekend on a logo.'] },
-    { threat: 'You forgot why you opened the terminal.', options: ['Read the last command. Resume.', 'Open a new terminal to think.', 'Customize the prompt.'] },
-    { threat: 'The flight sim is right there, and the deadline is tomorrow.', options: ['One sortie after shipping, not before.', 'Cold-start the A-10. It only takes forty minutes.', 'Remap the HOTAS first.'] },
-    { threat: 'You could write your own framework from scratch. It would be better.', options: ['Use the open-source one. Send a patch if it is missing something.', 'Start a framework. Name it after yourself.', 'Fork it and never merge upstream.'] },
-    { threat: 'A new model just came out.', options: ['Finish the task with the one you have.', 'Benchmark it right now.', 'Rebuild the whole agent stack around it.'] },
+    { threat: 'You forgot why you opened this window.', options: ['Look at what you were doing last. Resume.', 'Open a new window to think.', 'Rearrange the desktop icons.'] },
+    { threat: 'A video starts autoplaying. It looks interesting.', options: ['Pause it. Watch it after the work is done.', 'Just this one video.', 'Let the next one play too.'] },
+    { threat: 'A 600-comment argument about something unrelated.', options: ['Close it. Nothing there needs you.', 'Read every comment.', 'Write a reply that turns into an essay.'] },
+    { threat: 'The task feels too big to start.', options: ['Break it into one tiny first step and do that.', 'Wait until you feel ready.', 'Clean the whole room first.'] },
+    { threat: 'Something new and shiny is on sale.', options: ['Finish what you already have.', 'Buy it now, use it never.', 'Research it for three hours.'] },
+    { threat: 'Your desk is a little messy.', options: ['Leave it. Messy desks still work.', 'Tidy everything before starting.', 'Buy a new desk organizer.'] },
+    { threat: 'A friend sends a meme. Then another.', options: ['Answer later, after this part is done.', 'Send three memes back.', 'Scroll the whole group chat.'] },
+    { threat: 'The deadline is tomorrow and a game is calling.', options: ['Play after you ship, not before.', 'One quick match. Maybe five.', 'Look up guides for the game first.'] },
+    { threat: 'You could make the tools before doing the work.', options: ['Use the tools you have and do the work.', 'Build the perfect setup first.', 'Watch tutorials about the perfect setup.'] },
   ],
   victoryBoss: [
     '...YOU DID NOT CLOSE ME.',
