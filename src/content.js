@@ -250,12 +250,12 @@ export const FINALE = [
 ];
 
 // ---------------------------------------------------------------------------
-// The boss: Aydi-Achdi (say it aloud: ADHD), Lord of a Thousand Tabs. Fought through the terminal.
+// The boss: Ādi-Aḫdi (say it aloud: ADHD), Lord of a Thousand Tabs. Fought through the terminal.
 // Each round is a distraction; the first option is the right answer (the
 // order is shuffled at runtime). Nine hits, one per relic.
 // ---------------------------------------------------------------------------
 export const BOSS = {
-  name: 'AYDI-ACHDI', // an ancient name; said quickly, it is ADHD
+  name: 'ĀDI-AḪDI', // an ancient name; said quickly, it is ADHD
   title: 'LORD OF A THOUSAND TABS',
   hp: 9,
   focus: 3,
@@ -274,7 +274,7 @@ export const BOSS = {
     'Together they are loud. Something lives in that noise.',
   ],
   rise: [
-    'I AM AYDI-ACHDI. LORD OF A THOUSAND TABS.',
+    'I AM ĀDI-AḪDI. LORD OF A THOUSAND TABS.',
     'SAY MY NAME QUICKLY, MORTAL. YOU KNOW ME.',
     'EVERY IDEA HE NEVER FINISHED. EVERY THREE-IN-THE-MORNING REWRITE. EVERY "QUICK" SIDE PROJECT.',
     'YOU THOUGHT THESE PILLARS WERE HIS? I GAVE HIM EVERY ONE OF THEM.',

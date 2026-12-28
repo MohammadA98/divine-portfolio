@@ -3,7 +3,7 @@ import { lambert, basic } from './ps1.js';
 import { rng, stoneTexture } from './textures.js';
 
 // ---------------------------------------------------------------------------
-// Aydi-Achdi (ADHD), Lord of a Thousand Tabs. A black core in a red lattice, one eye, and
+// Ādi-Aḫdi (ADHD), Lord of a Thousand Tabs. A black core in a red lattice, one eye, and
 // a storm of browser tabs and notifications orbiting it.
 // ---------------------------------------------------------------------------
 function tabTexture() {

@@ -59,7 +59,7 @@ terminal: `sudo`, `rm`, `vim`, `salam`, `make` · `#debug` exposes `window.__dm`
 - **Twelve pillars**, including the pinned GitHub repos (ASL subtitles, VR vision suite, digit
   recognition, sentiment, stock prediction). **Nine relics**, Baofeng included.
 - **Boss fight**: collect all nine relics, click the hollow on top of the shrine. The sanctum
-  crumbles (`src/boss.js`), the screen turns red, Aydi-Achdi (say it aloud: ADHD), Lord of a Thousand Tabs, rises, and the fight
+  crumbles (`src/boss.js`), the screen turns red, Ādi-Aḫdi (say it aloud: ADHD), Lord of a Thousand Tabs, rises, and the fight
   plays in the terminal (`src/fight.js`, rounds in `BOSS` in `content.js`). After victory the
   terminal's `fight` command starts a rematch.
 - **Music** (`src/audio.js`): an SATB chorale in D minor on organ and choir, with a beat that layers
