@@ -70,14 +70,13 @@ function renderPlain() {
   const rel = RELICS.map((r) => `<h3>${r.interest}</h3><p>${r.text}</p>`).join('');
   const contact = [
     `<a href="${OWNER.github}" target="_blank" rel="noopener">GitHub</a>`,
-    OWNER.email && `<a href="mailto:${OWNER.email}">${OWNER.email}</a>`,
     OWNER.linkedin && `<a href="${OWNER.linkedin}" target="_blank" rel="noopener">LinkedIn</a>`,
     OWNER.resume && `<a href="${OWNER.resume}" target="_blank" rel="noopener">Résumé</a>`,
   ].filter(Boolean).join(' · ');
   el.innerHTML = `<div class="plain-inner">
     <header><div class="mem">${iconSVG('mem')}</div><div><h1>${OWNER.name.toUpperCase()}</h1><p class="meta">${OWNER.title}</p></div></header>
     <p>I build machines that think and machines that move. Master's in AI; now in robotics at Evolve Robotics, working on teleoperation. I run my own Linux workstation like a product and fill my evenings with robot arms, local voice assistants and a house that deploys itself.</p>
-    <p>${contact}${OWNER.email && webglOK ? ' · <button class="link inline" id="plainLetter">write me a letter</button>' : ''}</p>
+    <p>${contact}${OWNER.email ? ' · <button class="link inline" id="plainLetter">write me a letter</button>' : ''}</p>
     ${state.bossBeaten ? '<p class="done">◆ Sanctum complete. You woke the machine, found every relic and aimed the boss. Here is everything, plainly.</p>' : ''}
     <h2>Open source</h2>${OPEN_SOURCE.map((l) => `<p>${l}</p>`).join('')}
     <h2>Works</h2>${proj}
@@ -908,8 +907,9 @@ function openLetter() {
   form.hidden = false;
   $('ltAfter').hidden = true;
   $('ltSealed').hidden = true;
-  $('ltAddr').textContent = OWNER.email;
-  $('ltAddr').href = `mailto:${OWNER.email}`;
+  // the address only goes into the page if the relay fails
+  $('ltAddr').textContent = '';
+  $('ltAddr').removeAttribute('href');
   $('letter').hidden = false;
   hymn.sfx('open');
   if (!isTouch) setTimeout(() => $('ltName').focus(), 50);
@@ -943,7 +943,11 @@ $('ltForm').addEventListener('submit', (e) => {
     $('ltFallback').hidden = ok;
     $('ltAfter').hidden = false;
     hymn.sfx('relic');
-    if (!ok) location.href = mailto;
+    if (!ok) {
+      $('ltAddr').textContent = OWNER.email;
+      $('ltAddr').href = `mailto:${OWNER.email}`;
+      location.href = mailto;
+    }
   }), 1100);
 });
 // Web3Forms relays a POST to the inbox: no backend. Gives up after 10 s, so a
@@ -956,8 +960,14 @@ async function sendLetter(fields) {
     const res = await fetch('https://api.web3forms.com/submit', {
       method: 'POST',
       signal: ctl.signal,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ access_key: OWNER.letterKey, from_name: 'The Sanctum', subject: fields._subject, name: fields.name, email: fields.email || undefined, message: fields.message, botcheck: '' }),
+      // form data, not JSON: a plain form post needs no CORS preflight
+      body: (() => {
+        const f = new FormData();
+        const pairs = { access_key: OWNER.letterKey, from_name: 'The Sanctum', subject: fields._subject, name: fields.name, message: fields.message };
+        if (fields.email) pairs.email = fields.email;
+        for (const [k, v] of Object.entries(pairs)) f.append(k, v);
+        return f;
+      })(),
     });
     const j = await res.json().catch(() => ({}));
     return res.ok && j.success === true;
