@@ -939,25 +939,30 @@ $('ltForm').addEventListener('submit', (e) => {
     const ok = await sent;
     $('ltAfterMsg').textContent = ok
       ? 'The letter has gone up in green fire. It reached me; I will write back if you left an address.'
-      : 'The courier could not get through. Your mail app should open with the letter inside instead.';
+      : 'The fire has taken it. Your mail app should open with the letter inside; press send there and it reaches me.';
     $('ltFallback').hidden = ok;
     $('ltAfter').hidden = false;
     hymn.sfx('relic');
     if (!ok) location.href = mailto;
   }), 1100);
 });
-// FormSubmit relays a POST to the inbox: no backend, no key. Its first use
-// sends the owner a one-time activation mail.
+// Web3Forms relays a POST to the inbox: no backend. Gives up after 10 s, so a
+// dead relay falls back to the mail app instead of hanging.
 async function sendLetter(fields) {
+  if (!OWNER.letterKey) return false;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 10000);
   try {
-    const res = await fetch(`https://formsubmit.co/ajax/${OWNER.email}`, {
+    const res = await fetch('https://api.web3forms.com/submit', {
       method: 'POST',
+      signal: ctl.signal,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ ...fields, _template: 'box', _captcha: 'false' }),
+      body: JSON.stringify({ access_key: OWNER.letterKey, from_name: 'The Sanctum', subject: fields._subject, name: fields.name, email: fields.email || undefined, message: fields.message, botcheck: '' }),
     });
     const j = await res.json().catch(() => ({}));
-    return res.ok && String(j.success) !== 'false';
+    return res.ok && j.success === true;
   } catch { return false; }
+  finally { clearTimeout(timer); }
 }
 $('ltDone').onclick = closeLetter;
 

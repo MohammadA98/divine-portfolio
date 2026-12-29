@@ -6,6 +6,9 @@ export const OWNER = {
   title: 'Software engineer · M.S. in AI · robotics at Evolve Robotics',
   github: 'https://github.com/MohammadA98',
   email: 'mohammadalhabli98@gmail.com',
+  // Web3Forms access key (free, from web3forms.com; public by design: it can
+  // only send mail to this address). Empty: letters open the visitor's mail app.
+  letterKey: '',
   resume: '', // TODO: link to résumé PDF
   linkedin: '', // TODO
 };

@@ -134,19 +134,19 @@
 
   <!-- The letter: write, seal, and your mail app carries it -->
   <section id="letter" hidden role="dialog" aria-labelledby="ltTitle">
-    <form class="scroll" id="ltForm" autocomplete="on">
-      <button type="button" class="close" id="ltClose" aria-label="Close">✕</button>
-      <h2 id="ltTitle">A letter to the sanctum</h2>
-      <p class="lt-sub">Write it here and seal it. The fire carries it straight to me.</p>
-      <label>Your name<input id="ltName" name="name" maxlength="80" placeholder="who writes"></label>
-      <label>Where I can reply <span class="opt">(optional)</span><input id="ltReply" name="email" type="email" maxlength="120" placeholder="you@somewhere"></label>
-      <label>Your words<textarea id="ltBody" name="message" rows="6" maxlength="4000" placeholder="a job, a project, a question, or just salam" required></textarea></label>
+    <form class="tablet" id="ltForm" autocomplete="on">
+      <button type="button" class="lt-close" id="ltClose" aria-label="Close">✕</button>
+      <div class="lt-sigil" data-icon="mem"></div>
+      <h2 id="ltTitle">Speak into the stone</h2>
+      <p class="lt-sub">Carve your words here. When you seal the tablet, the fire carries them to me.</p>
+      <label class="lt-field"><span>Your name</span><input id="ltName" name="name" maxlength="80" placeholder="who speaks"></label>
+      <label class="lt-field"><span>Where I may answer <i>(optional)</i></span><input id="ltReply" name="email" type="email" maxlength="120" placeholder="you@somewhere"></label>
+      <label class="lt-field"><span>Your words</span><textarea id="ltBody" name="message" rows="5" maxlength="4000" placeholder="a role, a project, a question, or just salam" required></textarea></label>
       <div class="lt-foot">
-        <button type="submit" class="lt-seal-btn" id="ltSend"><span class="wax" data-icon="mem"></span> SEAL THE LETTER</button>
+        <button type="submit" class="lt-seal" id="ltSend" aria-label="Seal and send"><span class="lt-stone" data-icon="mem"></span><span class="lt-seal-label">seal &amp; send</span></button>
       </div>
       <div class="lt-sealed" id="ltSealed" hidden>
-        <div class="wax big" data-icon="mem"></div>
-        <p>Sealed.</p>
+        <div class="lt-stone big" data-icon="mem"></div>
       </div>
     </form>
     <canvas id="ltEmbers" aria-hidden="true"></canvas>
