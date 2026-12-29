@@ -8,7 +8,7 @@ export const OWNER = {
   email: 'mohammadalhabli98@gmail.com',
   // Web3Forms access key (free, from web3forms.com; public by design: it can
   // only send mail to this address). Empty: letters open the visitor's mail app.
-  letterKey: '',
+  letterKey: '4a77937b-d512-4241-8d89-9a1517a6acb7',
   resume: '', // TODO: link to résumé PDF
   linkedin: '', // TODO
 };
