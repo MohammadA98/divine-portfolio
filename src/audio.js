@@ -240,6 +240,10 @@ export class Hymn {
     if (mode === this.mode) return;
     this.mode = mode;
     this.targetBpm = mode === 'boss' ? 150 : 72;
+    // leaving the fight, drop straight to the hymn's tempo: gliding down from
+    // 168 would fire the hymn's heavy organ and choir chords twice as often for
+    // the first few seconds, the most expensive stretch of the whole score
+    if (mode !== 'boss') this.bpm = this.targetBpm;
     // restart the phrase at the next bar so the new progression lands on beat one
     this.step = Math.ceil(this.step / 16) * 16;
     this.modeStep = this.step;
@@ -254,7 +258,9 @@ export class Hymn {
 
   _schedule() {
     const ctx = this.ctx;
-    while (this.nextTime < ctx.currentTime + 0.15) {
+    // schedule 300 ms ahead: enough slack that a long frame on the main thread
+    // (the collapse, a busy phone) can't leave a gap in the music
+    while (this.nextTime < ctx.currentTime + 0.3) {
       // tempo glides toward its target a little each step
       this.bpm += (this.targetBpm - this.bpm) * 0.06;
       if (Math.abs(this.targetBpm - this.bpm) < 0.5) this.bpm = this.targetBpm;
@@ -315,12 +321,12 @@ export class Hymn {
     const chord = BOSS_CHORDS[bar % BOSS_CHORDS.length];
 
     if (inBar === 0) {
-      this._choir(chord.slice(1).map((n) => n + 12), t, S * 16, 'ah', 0.05);
-      this._organ(chord.slice(0, 4), t, S * 3, 0.9);
+      this._choir(chord.slice(1).map((n) => n + 12), t, S * 16, 'ah', 0.05, [-9, 9]);
+      this._organ(chord.slice(0, 4), t, S * 3, 0.9, 4);
       if (bar % 2 === 0) this._bell(chord[0], t, 0.1);
     }
     // organ stabs on the off-beats
-    if (inBar === 6 || inBar === 10 || inBar === 14) this._organ(chord.slice(1, 4), t, S * 1.2, 0.6);
+    if (inBar === 6 || inBar === 10 || inBar === 14) this._organ(chord.slice(1, 4), t, S * 1.2, 0.6, 3);
     // four on the floor, backbeat, 16th hats
     if (inBar % 4 === 0) this._kick(t, 0.7);
     if (inBar === 4 || inBar === 12) this._snare(t, 0.3);
@@ -334,7 +340,8 @@ export class Hymn {
   }
 
   // -------------------------------------------------------------- voices ---
-  _organ(notes, t, dur, amp = 1) {
+  // `ranks`: how many partials to sound; short stabs don't need all six
+  _organ(notes, t, dur, amp = 1, ranks = ORGAN_PARTIALS.length) {
     const ctx = this.ctx;
     const out = ctx.createGain();
     out.gain.setValueAtTime(0.0001, t);
@@ -347,7 +354,7 @@ export class Hymn {
     out.connect(d).connect(this.dry);
     for (const n of notes) {
       const f0 = midiToHz(n);
-      for (const [ratio, a] of ORGAN_PARTIALS) {
+      for (const [ratio, a] of ORGAN_PARTIALS.slice(0, ranks)) {
         const o = ctx.createOscillator();
         o.frequency.value = f0 * ratio;
         o.detune.value = ratio === 2 ? 4 : 0; // a celeste rank, slightly beating
@@ -360,7 +367,8 @@ export class Hymn {
     }
   }
 
-  _choir(notes, t, dur, vowel, peak) {
+  // `voices`: detunes of the singers per note (three by default, a chorus)
+  _choir(notes, t, dur, vowel, peak, voices = [-11, 0, 9]) {
     const ctx = this.ctx;
     const out = ctx.createGain();
     out.gain.setValueAtTime(0.0001, t);
@@ -384,7 +392,7 @@ export class Hymn {
     dg.gain.value = 0.25;
     out.connect(dg).connect(this.dry);
     for (const note of notes) {
-      for (const det of [-11, 0, 9]) {
+      for (const det of voices) {
         const o = ctx.createOscillator();
         o.type = 'sawtooth';
         o.frequency.value = midiToHz(note);
@@ -700,6 +708,10 @@ export class Hymn {
         tone(36, 2, 'sine', 0.4);
         break;
       case 'crash':
+        // a whole ceiling comes down at once: one crash per ~120 ms is plenty,
+        // and a burst of dozens of noise voices in one frame is what crackles
+        if (t - (this._lastCrash || 0) < 0.12) break;
+        this._lastCrash = t;
         noise(0.6, 400 + Math.random() * 400, 0.6, 0.18, 'lowpass');
         break;
       case 'whoosh': {
@@ -730,6 +742,11 @@ export class Hymn {
         noise(0.4, 4200, 1.5, 0.03, 'bandpass', t + 0.08);
         break;
       }
+      case 'burn':
+        // paper catching: a soft whoosh, then crackle
+        noise(1.6, 900, 0.4, 0.06, 'lowpass');
+        for (let i = 0; i < 14; i++) noise(0.025, 2500 + Math.random() * 3500, 2, 0.05 + Math.random() * 0.05, 'bandpass', t + 0.1 + Math.random() * 2.1);
+        break;
       case 'grip':
         tone(640, 0.05, 'square', 0.03);
         noise(0.04, 3200, 2, 0.05, 'bandpass', t + 0.03);

@@ -124,10 +124,36 @@
       <h3>Elsewhere</h3>
       <ul id="menuLinks"></ul>
       <div class="menu-actions">
+        <button id="openLetter">write me a letter</button>
         <button id="openTerm">open terminal</button>
         <button id="openPlain">plain portfolio</button>
         <button id="resetSave">erase memory card</button>
       </div>
+    </div>
+  </section>
+
+  <!-- The letter: write, seal, and your mail app carries it -->
+  <section id="letter" hidden role="dialog" aria-labelledby="ltTitle">
+    <form class="scroll" id="ltForm" autocomplete="on">
+      <button type="button" class="close" id="ltClose" aria-label="Close">✕</button>
+      <h2 id="ltTitle">A letter to the sanctum</h2>
+      <p class="lt-sub">Write it here and seal it. The fire carries it straight to me.</p>
+      <label>Your name<input id="ltName" name="name" maxlength="80" placeholder="who writes"></label>
+      <label>Where I can reply <span class="opt">(optional)</span><input id="ltReply" name="email" type="email" maxlength="120" placeholder="you@somewhere"></label>
+      <label>Your words<textarea id="ltBody" name="message" rows="6" maxlength="4000" placeholder="a job, a project, a question, or just salam" required></textarea></label>
+      <div class="lt-foot">
+        <button type="submit" class="lt-seal-btn" id="ltSend"><span class="wax" data-icon="mem"></span> SEAL THE LETTER</button>
+      </div>
+      <div class="lt-sealed" id="ltSealed" hidden>
+        <div class="wax big" data-icon="mem"></div>
+        <p>Sealed.</p>
+      </div>
+    </form>
+    <canvas id="ltEmbers" aria-hidden="true"></canvas>
+    <div class="lt-after" id="ltAfter" hidden>
+      <p id="ltAfterMsg"></p>
+      <p class="fine" id="ltFallback">Nothing opened? Write to <a id="ltAddr"></a> · <button type="button" class="link inline" id="ltCopy">copy address</button></p>
+      <button type="button" class="link" id="ltDone">return to the sanctum</button>
     </div>
   </section>
 

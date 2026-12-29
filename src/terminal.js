@@ -6,8 +6,9 @@ const MEM = iconSVG('mem');
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export class Terminal {
-  constructor({ getState, onOpenProject, onClose, onFight }) {
+  constructor({ getState, onOpenProject, onClose, onFight, onWrite }) {
     this.onFight = onFight;
+    this.onWrite = onWrite;
     this.el = document.getElementById('terminal');
     this.out = document.getElementById('termOut');
     this.input = document.getElementById('termIn');
@@ -113,6 +114,7 @@ export class Terminal {
         '  relics          interests found in the dark',
         '  neofetch        system information',
         '  contact         how to reach me',
+        '  write           send me a sealed letter',
         '  oss             why I build in the open',
         ...(st.bossBeaten ? ['  fight           rematch the Lord of a Thousand Tabs'] : []),
         '  clear           clear the screen',
@@ -162,10 +164,15 @@ export class Terminal {
       contact: () => {
         const lines = [`<span class="w">reach me</span>`];
         lines.push(`  github    <a href="${OWNER.github}" target="_blank" rel="noopener">${OWNER.github.replace('https://', '')}</a>`);
-        if (OWNER.email) lines.push(`  email     <a href="mailto:${OWNER.email}">${OWNER.email}</a>`);
+        if (OWNER.email) lines.push(`  letter    type <b>write</b> to send me a sealed letter`);
         if (OWNER.linkedin) lines.push(`  linkedin  <a href="${OWNER.linkedin}" target="_blank" rel="noopener">${OWNER.linkedin.replace('https://', '')}</a>`);
         if (OWNER.resume) lines.push(`  résumé    <a href="${OWNER.resume}" target="_blank" rel="noopener">download</a>`);
         return lines.join('\n');
+      },
+      write: () => {
+        if (!OWNER.email) return '<span class="dim">no courier today.</span>';
+        setTimeout(() => this.onWrite?.(), 250);
+        return '<span class="dim">unrolling a scroll...</span>';
       },
       sudo: () => '<span class="err">mohammad is not in the sudoers file. This incident will be reported.</span>',
       fight: () => {

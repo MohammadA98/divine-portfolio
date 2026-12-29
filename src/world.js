@@ -504,9 +504,14 @@ export function buildWorld(scene) {
     bench.add(seg);
     loose.push(seg);
   }
+  // the one the teleop task is about: bigger and amber, so it reads as a part
+  // waiting to be fitted rather than another bit of the hand
+  loose[0].geometry = new THREE.BoxGeometry(0.03, 0.03, 0.058);
+  loose[0].material = lambert({ color: 0xe0902a, emissive: 0x5a3008 });
+  loose[0].position.y = 0.795 + 0.015;
   // where the next segment of the shortest finger goes (the teleop task), in
   // the hand's own space: one segment along from its last joint
-  const nextSegment = new THREE.Vector3(-0.04 + 3 * 0.027, 0.003, -0.06 - 0.042 * fingersBuilt[3] - 0.018);
+  const nextSegment = new THREE.Vector3(-0.04 + 3 * 0.027, 0.008, -0.06 - 0.042 * fingersBuilt[3] - 0.029);
   bench.add(slab, pcb, handG);
   bench.traverse((o) => { if (o.isMesh) o.userData = { kind: 'arm' }; });
   interactive.push(slab);

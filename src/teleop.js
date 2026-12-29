@@ -12,7 +12,8 @@ const MOVE = 0.42; // m/s across the bench
 const LIFT = 0.36; // m/s up and down
 const GRAB = 0.085; // how close the jaws must be to pick something up
 const PLACE = 0.085; // how close to the slot to let go
-const SEG_HALF = 0.009;
+const SEG_HALF = 0.015;
+const LIFT_MAX = 0.36; // how high above the bench the jaws may go: stays in shot
 
 const chevron = (rot) => `<svg class="icon" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" style="transform: rotate(${rot}deg)"><path d="M28 62 L50 38 L72 62"/></svg>`;
 
@@ -39,7 +40,7 @@ export function buildTeleop(scene, { arm, bench, camera, rig, sfx, onExit }) {
   pickMark.renderOrder = slotMark.renderOrder = 10;
   // a ghost of the missing segment, showing where it goes
   const ghost = new THREE.Mesh(
-    new THREE.BoxGeometry(0.02, 0.02, 0.037),
+    new THREE.BoxGeometry(0.033, 0.033, 0.062),
     new THREE.MeshBasicMaterial({ color: 0x39ff8a, wireframe: true, transparent: true, depthWrite: false }),
   );
   ghost.position.copy(bench.slot);
@@ -101,6 +102,8 @@ export function buildTeleop(scene, { arm, bench, camera, rig, sfx, onExit }) {
   let carrying = false;
   let done = false;
   let falling = null; // a dropped segment on its way down
+  let missed = false; // the last grip closed on nothing
+  let glowUntil = 0; // the fitted piece flashes green for a moment
   const seg = bench.loose;
   const segHome = { pos: seg.position.clone(), rot: seg.rotation.clone(), parent: seg.parent };
   const v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3();
@@ -115,8 +118,9 @@ export function buildTeleop(scene, { arm, bench, camera, rig, sfx, onExit }) {
   }
   function setTask() {
     taskEl.textContent = done ? 'Done. Drive around as long as you like.'
-      : carrying ? 'Carry it to the green marker on the hand, lower it, and open the jaws.'
-      : 'Lower the jaws over the orange marker and close them on the loose finger segment.';
+      : carrying ? 'Got it. Carry it to the green marker on the hand, lower it, and open the jaws.'
+      : missed ? 'Missed. Lower the jaws right onto the amber piece; the ring under them turns white when you are on it.'
+      : 'Lower the jaws onto the amber finger piece (orange marker) and close them.';
   }
 
   const api = {
@@ -125,6 +129,7 @@ export function buildTeleop(scene, { arm, bench, camera, rig, sfx, onExit }) {
       active = true;
       done = false;
       carrying = false;
+      missed = false;
       falling = null;
       // put the segment back where it started, in case of a second go
       segHome.parent.attach(seg);
@@ -142,12 +147,11 @@ export function buildTeleop(scene, { arm, bench, camera, rig, sfx, onExit }) {
       ghost.visible = true;
       el.hidden = false;
       document.body.classList.add('teleop-mode');
-      // stand in front of the bench, looking down on it and the arm
       // over the bench from behind it, where nothing stands in the way: the arm's
       // base off to one side, the figure and shrine out of shot. Aimed a little
       // low so the bench sits above the pad.
       const b = bench.group.position;
-      rig.pose({ target: new THREE.Vector3(b.x + 0.1, 0.45, b.z + 0.05), yaw: 3.0, pitch: 0.75, dist: 1.65 });
+      rig.pose({ target: new THREE.Vector3(b.x + 0.1, 0.62, b.z + 0.05), yaw: 3.0, pitch: 0.62, dist: 2.1 });
       setTask();
       sfx('servo');
     },
@@ -176,8 +180,11 @@ export function buildTeleop(scene, { arm, bench, camera, rig, sfx, onExit }) {
         seg.getWorldPosition(segW);
         if (!done && !falling && segW.distanceTo(grip) < GRAB) {
           carrying = true;
+          missed = false;
           scene.attach(seg);
           sfx('tick');
+        } else if (!done) {
+          missed = true;
         }
       } else if (carrying) {
         carrying = false;
@@ -188,10 +195,12 @@ export function buildTeleop(scene, { arm, bench, camera, rig, sfx, onExit }) {
           seg.position.copy(bench.slot);
           seg.rotation.set(0, 0, 0);
           done = true;
+          glowUntil = performance.now() + 2200;
           ghost.visible = false;
           pickMark.visible = slotMark.visible = false;
           sfx('relic');
-          setTimeout(() => api.stop(true), 900);
+          // hold the view on the hand long enough to see the piece sit in place
+          setTimeout(() => api.stop(true), 2200);
         } else {
           dropHere();
         }
@@ -208,6 +217,9 @@ export function buildTeleop(scene, { arm, bench, camera, rig, sfx, onExit }) {
       return false;
     },
     update(t, dt) {
+      // the fitted piece flashes green, then settles back to amber
+      const glow = Math.max(0, glowUntil - performance.now()) / 2200;
+      seg.material.emissive.setRGB(0.35 * (1 - glow), 0.19 * (1 - glow) + glow * (0.6 + Math.sin(t * 14) * 0.4), 0.03 * (1 - glow));
       if (falling) {
         falling.vy -= 9.8 * dt;
         seg.position.y += falling.vy * dt;
@@ -227,7 +239,7 @@ export function buildTeleop(scene, { arm, bench, camera, rig, sfx, onExit }) {
       if (held.has('down')) v.y -= LIFT * dt;
       const g = arm.teleop.goal.add(v);
       // stay within reach, clear of the base, and above whatever is below
-      g.y = THREE.MathUtils.clamp(g.y, surfaceAt(g) + 0.02, 1.9);
+      g.y = THREE.MathUtils.clamp(g.y, surfaceAt(g) + 0.02, bench.top + LIFT_MAX);
       const off = g.clone().sub(arm.base).setY(0);
       const r = THREE.MathUtils.clamp(off.length(), 0.4, arm.maxReach(g.y));
       off.setLength(r);

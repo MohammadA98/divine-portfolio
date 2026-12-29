@@ -5,7 +5,7 @@ export const OWNER = {
   name: 'Mohammad',
   title: 'Software engineer · M.S. in AI · robotics at Evolve Robotics',
   github: 'https://github.com/MohammadA98',
-  email: '', // TODO: add a public contact address if you want one shown
+  email: 'mohammadalhabli98@gmail.com',
   resume: '', // TODO: link to résumé PDF
   linkedin: '', // TODO
 };

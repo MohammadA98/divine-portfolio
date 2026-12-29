@@ -77,7 +77,7 @@ function renderPlain() {
   el.innerHTML = `<div class="plain-inner">
     <header><div class="mem">${iconSVG('mem')}</div><div><h1>${OWNER.name.toUpperCase()}</h1><p class="meta">${OWNER.title}</p></div></header>
     <p>I build machines that think and machines that move. Master's in AI; now in robotics at Evolve Robotics, working on teleoperation. I run my own Linux workstation like a product and fill my evenings with robot arms, local voice assistants and a house that deploys itself.</p>
-    <p>${contact}</p>
+    <p>${contact}${OWNER.email && webglOK ? ' · <button class="link inline" id="plainLetter">write me a letter</button>' : ''}</p>
     ${state.bossBeaten ? '<p class="done">◆ Sanctum complete. You woke the machine, found every relic and aimed the boss. Here is everything, plainly.</p>' : ''}
     <h2>Open source</h2>${OPEN_SOURCE.map((l) => `<p>${l}</p>`).join('')}
     <h2>Works</h2>${proj}
@@ -85,6 +85,7 @@ function renderPlain() {
     <button class="back" id="plainBack">${webglOK ? '← return to the sanctum' : 'the 3D sanctum needs WebGL, which this browser lacks'}</button>
   </div>`;
   $('plainBack').onclick = () => { if (webglOK) showPlain(false); };
+  if ($('plainLetter')) $('plainLetter').onclick = () => openLetter();
 }
 function showPlain(on) {
   $('plain').hidden = !on;
@@ -850,6 +851,7 @@ const terminal = new Terminal({
   onOpenProject: (id) => goPillar(world.pillars.findIndex((p) => p.id === id), true),
   onClose: () => {},
   onFight: () => { terminal.close(); startBoss(true); },
+  onWrite: () => { terminal.close(); openLetter(); },
 });
 fight.term = terminal;
 
@@ -871,7 +873,7 @@ function openMenu() {
     ? `<li><button data-relic="${r.id}"><span>◆ ${r.interest}</span><span class="m-tag">${r.name}</span></button></li>`
     : '<li class="unfound">◇ ??????</li>').join('');
   $('menuRelics').querySelectorAll('[data-relic]').forEach((b) => (b.onclick = () => { closeMenu(); takeRelic(b.dataset.relic); }));
-  const links = [[`GitHub`, OWNER.github], ['Email', OWNER.email && `mailto:${OWNER.email}`], ['LinkedIn', OWNER.linkedin], ['Résumé', OWNER.resume]].filter(([, u]) => u);
+  const links = [[`GitHub`, OWNER.github], ['LinkedIn', OWNER.linkedin], ['Résumé', OWNER.resume]].filter(([, u]) => u);
   $('menuLinks').innerHTML = links.map(([l, u]) => `<li><a href="${u}" target="_blank" rel="noopener"><span>${l}</span><span class="m-tag">↗\uFE0E</span></a></li>`).join('');
   $('menu').hidden = false;
   hymn.sfx('open');
@@ -891,6 +893,160 @@ $('howBtn').onclick = () => openHelp();
 $('menuClose').onclick = closeMenu;
 $('openTerm').onclick = () => { closeMenu(); focusShrine(); };
 $('openPlain').onclick = () => { closeMenu(); showPlain(true); };
+$('openLetter').onclick = () => { closeMenu(); openLetter(); };
+
+// ---------------------------------------------------------------------------
+// The letter: written on a scroll, sealed in wax, carried by the visitor's own
+// mail app. A static site can't send mail, and a mailto keeps it honest: the
+// visitor sees exactly what is sent and sends it themselves.
+// ---------------------------------------------------------------------------
+function openLetter() {
+  if (!OWNER.email) return;
+  const form = $('ltForm');
+  form.classList.remove('rolling', 'thud', 'burning');
+  form.style.maskImage = form.style.webkitMaskImage = '';
+  form.hidden = false;
+  $('ltAfter').hidden = true;
+  $('ltSealed').hidden = true;
+  $('ltAddr').textContent = OWNER.email;
+  $('ltAddr').href = `mailto:${OWNER.email}`;
+  $('letter').hidden = false;
+  hymn.sfx('open');
+  if (!isTouch) setTimeout(() => $('ltName').focus(), 50);
+}
+function closeLetter() { $('letter').hidden = true; }
+$('ltClose').onclick = closeLetter;
+$('letter').addEventListener('click', (e) => { if (e.target === $('letter')) closeLetter(); });
+$('ltForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('ltName').value.trim();
+  const reply = $('ltReply').value.trim();
+  const words = $('ltBody').value.trim();
+  if (!words) return $('ltBody').focus();
+  const subject = `A letter from the sanctum${name ? ` · ${name}` : ''}`;
+  const sign = [name && `— ${name}`, reply && `reply to: ${reply}`].filter(Boolean).join('\n');
+  const body = `${words}${sign ? `\n\n${sign}` : ''}\n\n(sealed in the sanctum)`;
+  // the ritual: the scroll rolls shut, the seal comes down, then it burns in
+  // green fire while the courier carries it off. The send runs alongside the
+  // burn; if it fails, the visitor's own mail app takes the words instead.
+  const form = $('ltForm');
+  form.classList.add('rolling', 'thud');
+  $('ltSealed').hidden = false;
+  setTimeout(() => hymn.sfx('slam'), 380);
+  const mailto = `mailto:${OWNER.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const sent = sendLetter({ name: name || 'a traveller', email: reply, message: words, _subject: subject });
+  setTimeout(() => burnLetter(form, async () => {
+    const ok = await sent;
+    $('ltAfterMsg').textContent = ok
+      ? 'The letter has gone up in green fire. It reached me; I will write back if you left an address.'
+      : 'The courier could not get through. Your mail app should open with the letter inside instead.';
+    $('ltFallback').hidden = ok;
+    $('ltAfter').hidden = false;
+    hymn.sfx('relic');
+    if (!ok) location.href = mailto;
+  }), 1100);
+});
+// FormSubmit relays a POST to the inbox: no backend, no key. Its first use
+// sends the owner a one-time activation mail.
+async function sendLetter(fields) {
+  try {
+    const res = await fetch(`https://formsubmit.co/ajax/${OWNER.email}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ ...fields, _template: 'box', _captcha: 'false' }),
+    });
+    const j = await res.json().catch(() => ({}));
+    return res.ok && String(j.success) !== 'false';
+  } catch { return false; }
+}
+$('ltDone').onclick = closeLetter;
+
+// Burn an element away from the bottom up: a ragged front eats the paper (an
+// alpha mask redrawn each frame), the paper chars just ahead of it, and green
+// embers lift off the edge.
+function burnLetter(el, done) {
+  hymn.sfx('burn');
+  const r = el.getBoundingClientRect();
+  const pad = 80;
+  const cv = $('ltEmbers');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  Object.assign(cv.style, { left: `${r.left - pad}px`, top: `${r.top - pad * 2}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 3}px` });
+  cv.width = (r.width + pad * 2) * dpr;
+  cv.height = (r.height + pad * 3) * dpr;
+  const g = cv.getContext('2d');
+  g.scale(dpr, dpr);
+  // the mask: a small canvas, stretched over the scroll
+  const MW = 64, MH = 80;
+  const mc = document.createElement('canvas');
+  mc.width = MW; mc.height = MH;
+  const mg = mc.getContext('2d');
+  const ph = [Math.random() * 6, Math.random() * 6, Math.random() * 6];
+  const front = (u, k) => 1 - k * 1.25 + Math.sin(u * 9 + ph[0]) * 0.05 + Math.sin(u * 23 + ph[1]) * 0.025 + Math.sin(u * 51 + ph[2] + k * 8) * 0.012;
+  const embers = [];
+  const DUR = 2600;
+  const t0 = performance.now();
+  const ox = pad, oy = pad * 2; // the scroll's corner inside the embers canvas
+  function frame(now) {
+    const k = Math.min(1, (now - t0) / DUR);
+    // mask: keep the paper above the front (y in 0..1, top to bottom)
+    mg.clearRect(0, 0, MW, MH);
+    mg.fillStyle = '#fff';
+    mg.beginPath();
+    mg.moveTo(0, 0);
+    for (let i = 0; i <= MW; i++) mg.lineTo(i, Math.max(0, front(i / MW, k)) * MH);
+    mg.lineTo(MW, 0);
+    mg.closePath();
+    mg.fill();
+    const url = `url(${mc.toDataURL()})`;
+    el.style.maskImage = el.style.webkitMaskImage = url;
+    el.style.maskSize = el.style.webkitMaskSize = '100% 100%';
+    el.classList.add('burning');
+    // char, glowing edge, embers
+    g.clearRect(0, 0, cv.width, cv.height);
+    const W = r.width, H = r.height;
+    g.save();
+    g.beginPath();
+    for (let i = 0; i <= 80; i++) {
+      const u = i / 80, y = front(u, k) * H;
+      i ? g.lineTo(ox + u * W, oy + y) : g.moveTo(ox + u * W, oy + y);
+    }
+    if (k < 1) {
+      g.lineWidth = 16; g.strokeStyle = 'rgba(30,18,8,0.55)'; g.stroke(); // scorched paper
+      g.shadowColor = '#39ff8a'; g.shadowBlur = 18;
+      g.lineWidth = 3; g.strokeStyle = '#9effc4'; g.stroke(); // the green flame line
+      g.lineWidth = 1.2; g.strokeStyle = '#eafff2'; g.stroke();
+    }
+    g.restore();
+    if (k < 1) for (let n = 0; n < 9; n++) {
+      const u = Math.random(), y = front(u, k) * H;
+      if (y < 0 || y > H) continue;
+      embers.push({ x: ox + u * W, y: oy + y, vx: (Math.random() - 0.5) * 0.6, vy: -0.6 - Math.random() * 1.6, life: 1, s: 1.5 + Math.random() * 2.5 });
+    }
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (const e of embers) {
+      e.life -= 0.012 + Math.random() * 0.01;
+      e.x += e.vx + Math.sin(now / 200 + e.y * 0.05) * 0.35;
+      e.y += e.vy;
+      e.vy *= 0.995;
+      if (e.life <= 0) continue;
+      g.fillStyle = `rgba(${120 + 100 * e.life | 0},255,${150 + 60 * e.life | 0},${e.life})`;
+      g.shadowColor = '#39ff8a'; g.shadowBlur = 8;
+      g.fillRect(e.x, e.y, e.s, e.s);
+    }
+    g.restore();
+    for (let i = embers.length - 1; i >= 0; i--) if (embers[i].life <= 0) embers.splice(i, 1);
+    if (k < 1 || embers.length) requestAnimationFrame(frame);
+    else g.clearRect(0, 0, cv.width, cv.height);
+    if (k >= 1 && !el.hidden) { el.hidden = true; done(); }
+  }
+  requestAnimationFrame(frame);
+}
+$('ltCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(OWNER.email); $('ltCopy').textContent = 'copied'; }
+  catch { $('ltCopy').textContent = OWNER.email; }
+  setTimeout(() => ($('ltCopy').textContent = 'copy address'), 2000);
+};
 // two-tap confirm: confirm() is blocked in sandboxed frames
 let eraseArmed = 0;
 $('resetSave').onclick = (e) => {
@@ -918,6 +1074,7 @@ let konami = [];
 let wire = false;
 window.addEventListener('keydown', (e) => {
   idleReset();
+  if (!$('letter').hidden) { if (e.key === 'Escape') closeLetter(); return; }
   if (!started) {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start(); }
     return;

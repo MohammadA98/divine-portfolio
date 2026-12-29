@@ -263,3 +263,96 @@ body.crumbling #redwash { opacity: 1; animation: redpulse 1.4s ease-in-out infin
 #teleop .t-hint { color: var(--grey); font-size: 10px; letter-spacing: 0.1em; text-align: center; }
 @media (pointer: coarse) { #teleop .t-hint { display: none; } }
 body.teleop-mode #nav, body.teleop-mode #labels { display: none; }
+
+/* The letter: a parchment scroll in the dark, sealed with Mem in red wax */
+#letter { position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 45; display: grid; place-items: center; padding: 16px; overflow-y: auto; animation: fade 0.3s ease; }
+#letter[hidden] { display: none; }
+#letter .scroll { position: relative; width: min(520px, 100%); background: linear-gradient(180deg, #d9ccae, #cbbb97 60%, #bfae88); color: #2a2218; padding: 26px 26px 22px; box-shadow: 0 0 0 1px #6e5f45, 0 18px 50px rgba(0,0,0,0.7), inset 0 0 40px rgba(90,60,20,0.35); font-family: Georgia, 'Times New Roman', serif; transform-origin: top center; }
+#letter .scroll::before, #letter .scroll::after { content: ''; position: absolute; left: -8px; right: -8px; height: 14px; background: linear-gradient(180deg, #8d7a58, #5f5038); border-radius: 7px; }
+#letter .scroll::before { top: -9px; }
+#letter .scroll::after { bottom: -9px; }
+#letter h2 { margin: 0 0 4px; font-weight: normal; font-size: 22px; letter-spacing: 0.04em; }
+#letter .lt-sub { margin: 0 0 14px; font-size: 13px; color: #5a4c36; font-style: italic; }
+#letter .close { position: absolute; top: 10px; right: 12px; color: #5a4c36; font-size: 16px; }
+#letter label { display: block; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #5a4c36; margin-bottom: 12px; font-family: var(--mono); }
+#letter label .opt { text-transform: none; letter-spacing: 0; opacity: 0.7; }
+#letter input, #letter textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; background: rgba(255,250,235,0.35); border: none; border-bottom: 1px solid #8d7a58; color: #2a2218; font: 16px/1.5 Georgia, 'Times New Roman', serif; padding: 6px 4px; outline: none; resize: vertical; text-transform: none; letter-spacing: 0; }
+#letter input:focus, #letter textarea:focus { background: rgba(255,250,235,0.6); border-bottom-color: #7a1414; }
+#letter .lt-foot { display: flex; justify-content: flex-end; margin-top: 6px; }
+#letter .lt-seal-btn { display: inline-flex; align-items: center; gap: 10px; font: 12px var(--mono); letter-spacing: 0.18em; color: #f3e6c8; background: #6a1010; border: 1px solid #3a0606; padding: 9px 16px 9px 10px; cursor: pointer; }
+#letter .lt-seal-btn:hover { background: #8a1616; }
+.wax { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #c83a2a, #7a1010 70%); color: #f0c9a0; font-size: 15px; box-shadow: 0 1px 0 #3a0606; }
+.wax.big { width: 92px; height: 92px; font-size: 52px; box-shadow: 0 3px 0 #3a0606, 0 0 0 6px rgba(122,16,16,0.25); }
+#letter .lt-sealed { text-align: center; padding: 8px 0 2px; }
+#letter .lt-sealed[hidden] { display: none; }
+#letter .lt-sealed p { margin: 10px 0 0; }
+#letter .lt-sealed .fine { font-size: 13px; color: #5a4c36; }
+#letter .lt-sealed a { color: #6a1010; }
+#letter .lt-sealed .link { color: #6a1010; font-family: var(--mono); font-size: 11px; }
+/* the ritual: the scroll rolls shut, then the seal comes down hard */
+#letter .scroll.rolling > label, #letter .scroll.rolling > .lt-foot, #letter .scroll.rolling > .lt-sub { transition: opacity 0.35s ease, max-height 0.5s ease; opacity: 0; max-height: 0; overflow: hidden; margin: 0; }
+#letter .scroll.rolling .wax.big { animation: stamp 0.45s cubic-bezier(0.5, 0, 0.9, 0.4) both; }
+@keyframes stamp { 0% { transform: scale(2.6) rotate(-20deg); opacity: 0; } 80% { transform: scale(0.92) rotate(2deg); opacity: 1; } 100% { transform: scale(1) rotate(0); } }
+#letter .scroll.thud { animation: thud 0.25s ease 0.4s; }
+@keyframes thud { 30% { transform: translateY(4px); } 100% { transform: none; } }
+
+/* burning: the scroll is masked away from the bottom up (mask set from JS);
+   the embers canvas sits over it, outside the mask */
+#letter .scroll.burning { pointer-events: none; }
+#ltEmbers { position: fixed; pointer-events: none; z-index: 46; }
+#letter .lt-after { text-align: center; color: #c8c8c8; max-width: 420px; animation: fade 0.8s ease; }
+#letter .lt-after[hidden] { display: none; }
+#letter .lt-after p { margin: 0 0 10px; line-height: 1.6; }
+#letter .lt-after .fine { font-size: 13px; color: var(--grey); }
+#letter .lt-after a, #letter .lt-after .link { color: var(--green); }
+
+/* ===========================================================================
+   Relic skin: the interface as carved stone and old bronze. Dark basalt
+   panels, a verdigris inner edge, cut corners and inscription lettering;
+   the green stays as the light of Mem glowing in the stone. The terminal and
+   teleop pad keep their machine look on purpose: they are the machine.
+   =========================================================================== */
+:root {
+  --stone: linear-gradient(180deg, rgba(34,31,27,0.94), rgba(18,16,14,0.95));
+  --bronze: #6f5a3a;
+  --verdigris: #2f6b55;
+  --carve: 'Palatino Linotype', Palatino, 'Book Antiqua', 'URW Palladio L', Georgia, serif;
+  --cut: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+}
+.objective, .hud-buttons button, #nav button, #dialogue, .portrait, #panel, .help-card, .menu-actions button {
+  background: var(--stone);
+  border: 1px solid var(--bronze);
+  box-shadow: inset 0 0 0 2px rgba(0,0,0,0.6), inset 0 0 0 3px rgba(47,107,85,0.45), inset 0 10px 24px rgba(0,0,0,0.35);
+}
+.objective, #dialogue, .help-card, .hud-buttons button, #nav button, .portrait, .menu-actions button { clip-path: var(--cut); }
+.hud-buttons button, #nav button { clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px); }
+#nav button { font-family: var(--carve); letter-spacing: 0.28em; color: #d8cdb4; }
+#nav button:hover, .menu-actions button:hover { border-color: #a08550; color: var(--green); }
+.obj-title, .dl-name, .help-card h2, #menu h2, #menu h3, #panel h2 { font-family: var(--carve); }
+.obj-title { letter-spacing: 0.22em; text-shadow: 0 0 6px rgba(57,255,138,0.35); }
+.objective { color: #b9ae96; }
+.dl-name { letter-spacing: 0.3em; font-size: 12px; text-shadow: 0 0 6px rgba(57,255,138,0.35); }
+.dl-name::before, .dl-name::after { content: '·'; color: var(--bronze); margin: 0 0.5em; }
+.dl-name::before { margin-left: 0; }
+.dl-text { font-family: var(--carve); font-size: 17px; color: #e6dcc6; }
+.portrait { background: radial-gradient(circle at 50% 40%, #1d2a22, #0b0d0b 75%); text-shadow: 0 0 10px rgba(57,255,138,0.45); }
+#panel { border-left: 1px solid var(--bronze); background: linear-gradient(180deg, rgba(28,25,22,0.97), rgba(14,13,11,0.98)); }
+#panel h2 { letter-spacing: 0.16em; color: #eadfc8; }
+#panel .p-tag { font-family: var(--carve); font-style: italic; }
+.stack li { border-color: var(--bronze); color: #a8987a; }
+.close { border-color: var(--bronze); color: #a8987a; }
+.help-card h2 { letter-spacing: 0.24em; font-size: 17px; }
+.help-card li, .help-card p { font-family: var(--carve); font-size: 15px; color: #ddd2bb; }
+.help-go { font-family: var(--carve); border-color: var(--bronze); background: rgba(57,255,138,0.04); }
+#menu { background: radial-gradient(ellipse at center, rgba(20,18,15,0.92), rgba(0,0,0,0.95)); }
+#menu h2 { letter-spacing: 0.32em; text-shadow: 0 0 8px rgba(57,255,138,0.35); }
+#menu h3 { color: #a08550; border-bottom: 1px solid #3a3024; padding-bottom: 6px; }
+#menu h3::before { content: '❖ '; color: var(--verdigris); }
+#menu li { border-bottom-color: #241f19; }
+#menu li button, #menu li a { font-family: var(--carve); font-size: 16px; color: #ddd2bb; }
+.menu-actions button { color: #b9ae96; }
+#openLetter { color: #e0b080 !important; border-color: #8a4a2a !important; }
+.wlabel { font-family: var(--carve); letter-spacing: 0.2em; color: #e0d6c0; }
+.hint { font-family: var(--carve); font-style: italic; letter-spacing: 0.1em; color: #a89c84; }
+#toast { font-family: var(--carve); }
+#letter .lt-after p { font-family: var(--carve); font-size: 17px; color: #ddd2bb; }

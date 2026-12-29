@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lambert, basic } from './ps1.js';
 import { rng } from './textures.js';
 import { floorHeight } from './ruins.js';
+import { domeHeight } from './ceiling.js';
 import { HOME_CAM } from './view.js';
 
 const WIRE_COLORS = ['#b8322a', '#d9a400', '#2f62c9', '#2a9a52', '#d8701e', '#dcdcdc', '#141414', '#7d3aa0'];
@@ -126,6 +127,7 @@ export function buildWires(scene, { shrine, pillars, relics, armBase, anchors = 
     const start = near.clone().add(new THREE.Vector3((rand() - 0.5) * 0.8, 0, (rand() - 0.5) * 0.8));
     cable(ground(start, f.clone(), 2.2, 10), 0.014 + rand() * 0.012);
   });
+  const skyRuns = []; // cables dropping through the vault: the vines find these
   // strung high between the ruins, sagging
   const tops = [...anchors.tops].sort((a, b) => Math.atan2(a.x, a.z + 1.5) - Math.atan2(b.x, b.z + 1.5));
   for (let i = 0; i < tops.length; i++) {
@@ -135,7 +137,11 @@ export function buildWires(scene, { shrine, pillars, relics, armBase, anchors = 
     const n = 1 + Math.floor(rand() * 3);
     for (let k = 0; k < n; k++) cable(sag(a.clone().setY(a.y - k * 0.15), b.clone().setY(b.y - k * 0.2), 0.6 + rand() * 1.4), 0.018 + rand() * 0.01);
     // and down from the sky onto the ruin
-    if (rand() < 0.6) cable([a.clone().add(new THREE.Vector3((rand() - 0.5) * 3, 14, (rand() - 0.5) * 3)), a.clone().add(new THREE.Vector3((rand() - 0.5), 4, (rand() - 0.5))), a.clone()], 0.022);
+    if (rand() < 0.6) {
+      const run = [a.clone().add(new THREE.Vector3((rand() - 0.5) * 3, 14, (rand() - 0.5) * 3)), a.clone().add(new THREE.Vector3((rand() - 0.5), 4, (rand() - 0.5))), a.clone()];
+      cable(run, 0.022);
+      skyRuns.push(run);
+    }
   }
   // cables wound up the standing columns
   anchors.tops.forEach((t, i) => {
@@ -161,7 +167,107 @@ export function buildWires(scene, { shrine, pillars, relics, armBase, anchors = 
   const merged = mergeGeometries(geos, false);
   const mesh = new THREE.Mesh(merged, lambert({ vertexColors: true }));
   scene.add(mesh);
+  buildVines(scene, skyRuns);
   return mesh;
+}
+
+// ---------------------------------------------------------------------------
+// Vines: a few runners creep across the vault from a crack, find a cable where
+// it drops through the dome, and twist down it partway, leaves on the way and
+// a tendril or two hanging free. Deliberately sparse: life, not a jungle.
+// Own random stream, so the cables above keep their layout.
+// ---------------------------------------------------------------------------
+const VAULT_C = new THREE.Vector3(0, 0, -1.5);
+function buildVines(scene, runs) {
+  const rand = rng(4242);
+  const stems = [];
+  const leaves = [];
+  const leafCol = [new THREE.Color('#5e9a36'), new THREE.Color('#7cb444'), new THREE.Color('#467a2c')];
+  const stemCol = new THREE.Color('#4a5a26');
+  const tube = (pts, r) => {
+    const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), Math.max(8, pts.length * 3), r, 3, false);
+    const n = geo.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) stemCol.toArray(col, i * 3);
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    stems.push(geo);
+  };
+  const leaf = (p, size) => {
+    // a little diamond, tilted at random
+    const g = new THREE.BufferGeometry();
+    const v = [0, 0, 0, size * 0.45, size * 0.5, 0, 0, size, 0, -size * 0.45, size * 0.5, 0];
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.rotateX(Math.PI * (0.4 + rand() * 0.5));
+    g.rotateY(rand() * Math.PI * 2);
+    g.translate(p.x, p.y, p.z);
+    const c = leafCol[Math.floor(rand() * leafCol.length)];
+    g.setAttribute('color', new THREE.Float32BufferAttribute([...c.toArray(), ...c.toArray(), ...c.toArray(), ...c.toArray()], 3));
+    g.computeVertexNormals();
+    leaves.push(g);
+  };
+  const underDome = (x, z, drop = 0.1) => new THREE.Vector3(x, domeHeight(x, z, VAULT_C) - drop, z);
+
+  // the four tallest drops, spread around
+  const chosen = runs.filter((_, i) => i % 2 === 0).slice(0, 4);
+  for (const run of chosen) {
+    const curve = new THREE.CatmullRomCurve3(run);
+    // where the cable comes through the vault
+    let u0 = 0;
+    for (let k = 0; k <= 60; k++) {
+      const p = curve.getPoint(k / 60);
+      if (p.y < domeHeight(p.x, p.z, VAULT_C) - 0.15) { u0 = k / 60; break; }
+    }
+    const meet = curve.getPoint(u0);
+    // creeping across the vault toward it, from a couple of metres away
+    const away = rand() * Math.PI * 2, len = 1.6 + rand() * 1.8;
+    const crawl = [];
+    for (let k = 0; k <= 5; k++) {
+      const f = 1 - k / 5;
+      const x = meet.x + Math.cos(away) * len * f + Math.sin(k * 1.7) * 0.15;
+      const z = meet.z + Math.sin(away) * len * f + Math.cos(k * 1.3) * 0.15;
+      crawl.push(underDome(x, z, 0.06));
+    }
+    // then twisting down the cable, about half its drop
+    const u1 = u0 + (1 - u0) * (0.4 + rand() * 0.25);
+    const twist = [];
+    const turns = 3 + rand() * 3, ph = rand() * 6;
+    const tang = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    for (let k = 1; k <= 26; k++) {
+      const u = u0 + (u1 - u0) * (k / 26);
+      const p = curve.getPoint(u);
+      curve.getTangent(u, tang);
+      side.crossVectors(tang, up).normalize();
+      const fwd = new THREE.Vector3().crossVectors(side, tang).normalize();
+      const ang = ph + (k / 26) * turns * Math.PI * 2;
+      twist.push(p.addScaledVector(side, Math.cos(ang) * 0.05).addScaledVector(fwd, Math.sin(ang) * 0.05));
+    }
+    const path = [...crawl, ...twist];
+    // a patch of moss on the vault where it took root
+    for (let n = 0; n < 22; n++) {
+      const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 0.9;
+      leaf(underDome(crawl[0].x + Math.cos(a) * r, crawl[0].z + Math.sin(a) * r, 0.05 + rand() * 0.05), 0.18 + rand() * 0.16);
+    }
+    tube(path, 0.03 + rand() * 0.012);
+    // leaves along it, thinning toward the tip
+    for (let i = 1; i < path.length; i++) {
+      const f = i / path.length;
+      for (let n = 0; n < 2; n++) if (rand() < 0.85 - f * 0.4) leaf(path[i].clone().add(new THREE.Vector3((rand() - 0.5) * 0.12, (rand() - 0.5) * 0.1, (rand() - 0.5) * 0.12)), 0.2 + rand() * 0.14);
+    }
+    // a tendril or two letting go and hanging free
+    for (let n = 0; n < 1 + Math.floor(rand() * 2); n++) {
+      const from = path[2 + Math.floor(rand() * (path.length - 4))];
+      const drop = 0.6 + rand() * 1.6;
+      const pts = [];
+      for (let k = 0; k <= 5; k++) pts.push(from.clone().add(new THREE.Vector3(Math.sin(k * 1.4 + n) * 0.05, -drop * (k / 5), Math.cos(k * 1.1) * 0.05)));
+      tube(pts, 0.016);
+      for (let k = 1; k <= 5; k++) if (rand() < 0.8) leaf(pts[k], 0.14 + rand() * 0.08);
+    }
+  }
+  if (!stems.length) return;
+  scene.add(new THREE.Mesh(mergeGeometries(stems, false), lambert({ vertexColors: true })));
+  // lit a little from within so they read against the dark vault
+  scene.add(new THREE.Mesh(mergeGeometries(leaves, false), lambert({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x1c3a10 })));
 }
 
 // ---------------------------------------------------------------------------
@@ -319,10 +425,12 @@ export function buildScaryArm(scene, { base, target }) {
         jawB.position.x += (open - jawB.position.x) * Math.min(1, dt * 14);
         iron.forEach((m) => (m.visible = false));
         eyeMat.color.setHex(0x39ff8a); // someone friendly is driving
-        eyeLight.intensity = 0.4;
+        eyeLight.color.setHex(0x39ff8a);
+        eyeLight.intensity = 0.25;
         return;
       }
       iron.forEach((m) => (m.visible = true));
+      eyeLight.color.setHex(0xff2020);
       // decide when to look at the viewer
       if (!calm && t > state.nextNotice && state.notice === 0) {
         state.notice = 0.0001;
