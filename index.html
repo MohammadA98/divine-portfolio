@@ -136,17 +136,17 @@
   <section id="letter" hidden role="dialog" aria-labelledby="ltTitle">
     <form class="tablet" id="ltForm" autocomplete="on">
       <button type="button" class="lt-close" id="ltClose" aria-label="Close">✕</button>
-      <div class="lt-sigil" data-icon="mem"></div>
+      <canvas class="lt-bg" id="ltBg" aria-hidden="true"></canvas>
       <h2 id="ltTitle">Speak into the stone</h2>
       <p class="lt-sub">Carve your words here. When you seal the tablet, the fire carries them to me.</p>
       <label class="lt-field"><span>Your name</span><input id="ltName" name="name" maxlength="80" placeholder="who speaks"></label>
       <label class="lt-field"><span>Where I may answer <i>(optional)</i></span><input id="ltReply" name="email" type="email" maxlength="120" placeholder="you@somewhere"></label>
       <label class="lt-field"><span>Your words</span><textarea id="ltBody" name="message" rows="5" maxlength="4000" placeholder="a role, a project, a question, or just salam" required></textarea></label>
       <div class="lt-foot">
-        <button type="submit" class="lt-seal" id="ltSend" aria-label="Seal and send"><span class="lt-stone" data-icon="mem"></span><span class="lt-seal-label">seal &amp; send</span></button>
+        <button type="submit" class="lt-seal" id="ltSend" aria-label="Seal and send"><span class="lt-stone"></span><span class="lt-seal-label">seal &amp; send</span></button>
       </div>
       <div class="lt-sealed" id="ltSealed" hidden>
-        <div class="lt-stone big" data-icon="mem"></div>
+        <div class="lt-stone big"></div>
       </div>
     </form>
     <canvas id="ltEmbers" aria-hidden="true"></canvas>

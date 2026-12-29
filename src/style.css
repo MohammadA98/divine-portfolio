@@ -264,55 +264,45 @@ body.crumbling #redwash { opacity: 1; animation: redpulse 1.4s ease-in-out infin
 @media (pointer: coarse) { #teleop .t-hint { display: none; } }
 body.teleop-mode #nav, body.teleop-mode #labels { display: none; }
 
-/* The letter: a basalt tablet with an arched head. What you write glows
-   faintly green, cut into the stone; the round Mem seal sends it, and the
-   tablet burns away in green fire (the burn itself is drawn from main.js). */
-#letter { --carve: 'Palatino Linotype', Palatino, 'Book Antiqua', 'URW Palladio L', Georgia, serif; position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; padding: 16px; overflow-y: auto; background: radial-gradient(ellipse at 50% 45%, rgba(10,30,18,0.55), rgba(0,0,0,0.9) 70%); animation: fade 0.35s ease; }
-#letter .tablet { position: relative; width: min(470px, 100%); padding: 74px 34px 28px; text-align: center; color: #cfd8d0; font-family: var(--carve);
-  border-radius: 235px 235px 6px 6px / 120px 120px 6px 6px;
-  background:
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0.09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
-    radial-gradient(ellipse at 50% 0%, #2a2d2a, #161817 55%, #0e0f0e);
-  box-shadow: inset 0 0 0 1px #3a3f3a, inset 0 0 0 7px #111311, inset 0 0 0 8px rgba(57,255,138,0.22), inset 0 -30px 60px rgba(0,0,0,0.55), 0 30px 80px rgba(0,0,0,0.8), 0 0 60px rgba(57,255,138,0.06);
-  animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
-@keyframes rise { from { transform: translateY(24px); opacity: 0; } }
-#letter .lt-close { position: absolute; top: 18px; right: 22px; width: 34px; height: 34px; color: #6d766e; font-size: 14px; }
+/* The letter: a basalt tablet in the sanctum's own look. The stone, arch,
+   bevel and sigil are painted at low resolution into #ltBg (letterart.js)
+   and scaled with hard pixels; the type is the game's mono, hard shadows only.
+   The burn is drawn from main.js. */
+#letter { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; padding: 16px; overflow-y: auto; background: rgba(0,0,0,0.78); animation: fade 0.3s steps(4); }
+#letter .tablet { position: relative; isolation: isolate; width: min(480px, 100%); padding: 102px 36px 30px; text-align: center; color: #c8c8c8; font-family: var(--mono); animation: rise 0.4s steps(5); }
+@keyframes rise { from { transform: translateY(18px); opacity: 0; } }
+#letter .lt-bg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; image-rendering: pixelated; }
+#letter .lt-close { position: absolute; top: 64px; right: 22px; width: 30px; height: 30px; color: #6e6e6e; font-size: 13px; }
 #letter .lt-close:hover { color: var(--green); }
-#letter .lt-sigil { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); font-size: 40px; color: var(--green); text-shadow: 0 0 14px rgba(57,255,138,0.6); animation: breathe 3.2s ease-in-out infinite; }
-@keyframes breathe { 50% { opacity: 0.65; text-shadow: 0 0 6px rgba(57,255,138,0.3); } }
-#letter h2 { margin: 0 0 6px; font-weight: normal; font-size: 21px; letter-spacing: 0.26em; text-transform: uppercase; color: #e4ebe5; text-shadow: 0 1px 0 #000, 0 -1px 0 rgba(255,255,255,0.06); }
-#letter .lt-sub { margin: 0 auto 22px; max-width: 330px; font-size: 14px; line-height: 1.5; color: #8b958c; font-style: italic; }
-#letter .lt-field { display: block; text-align: left; margin-bottom: 16px; }
-#letter .lt-field > span { display: block; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: #79847a; margin-bottom: 4px; }
-#letter .lt-field i { text-transform: none; letter-spacing: 0.02em; opacity: 0.7; }
-#letter input, #letter textarea { display: block; width: 100%; box-sizing: border-box; border: 0; outline: none; resize: none; padding: 7px 2px;
-  font: 17px/1.6 var(--carve); color: #c9ffdc; caret-color: var(--green); text-shadow: 0 0 8px rgba(57,255,138,0.35);
-  background: transparent; border-bottom: 1px solid #000; box-shadow: 0 1px 0 rgba(255,255,255,0.07); transition: box-shadow 0.25s; }
-#letter textarea { background: repeating-linear-gradient(180deg, transparent 0 26.2px, rgba(0,0,0,0.55) 26.2px 27.2px, rgba(255,255,255,0.05) 27.2px 28px); line-height: 28px; padding-top: 0; }
-#letter input::placeholder, #letter textarea::placeholder { color: #4c554d; text-shadow: none; font-style: italic; }
-#letter input:focus, #letter textarea:focus { box-shadow: 0 1px 0 rgba(57,255,138,0.45); }
-#letter .lt-foot { display: flex; justify-content: center; margin-top: 10px; }
-#letter .lt-seal { display: flex; flex-direction: column; align-items: center; gap: 8px; color: #79847a; cursor: pointer; }
-#letter .lt-seal-label { font-size: 11px; letter-spacing: 0.3em; text-transform: uppercase; }
-.lt-stone { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; font-size: 30px; color: rgba(57,255,138,0.55);
-  background: radial-gradient(circle at 35% 30%, #3a3e3a, #191b19 70%);
-  box-shadow: inset 0 2px 2px rgba(255,255,255,0.08), inset 0 -3px 6px rgba(0,0,0,0.6), 0 0 0 1px #000, 0 0 0 4px #222522, 0 0 0 5px rgba(57,255,138,0.2);
-  transition: color 0.3s, box-shadow 0.3s, transform 0.15s; }
-#letter .lt-seal:hover .lt-stone, #letter .lt-seal:focus-visible .lt-stone { color: var(--green); text-shadow: 0 0 12px var(--green); box-shadow: inset 0 2px 2px rgba(255,255,255,0.08), inset 0 -3px 6px rgba(0,0,0,0.6), 0 0 0 1px #000, 0 0 0 4px #222522, 0 0 0 5px rgba(57,255,138,0.6), 0 0 24px rgba(57,255,138,0.35); }
+#letter h2 { margin: 0 0 8px; font-weight: 400; font-size: 15px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--green); text-shadow: 2px 2px 0 #000; }
+#letter .lt-sub { margin: 0 auto 22px; max-width: 340px; font-size: 12px; line-height: 1.6; color: #8a8a8a; text-shadow: 1px 1px 0 #000; }
+#letter .lt-field { display: block; text-align: left; margin-bottom: 14px; }
+#letter .lt-field > span { display: block; font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: #7a7a7a; margin-bottom: 4px; text-shadow: 1px 1px 0 #000; }
+#letter .lt-field i { font-style: normal; text-transform: none; letter-spacing: 0.05em; opacity: 0.7; }
+#letter input, #letter textarea { display: block; width: 100%; box-sizing: border-box; border: 0; border-radius: 0; outline: none; resize: none; padding: 7px 8px;
+  font: 15px/1.6 var(--mono); color: #b6ffd4; caret-color: var(--green); text-shadow: 2px 2px 0 #000;
+  background: rgba(0,0,0,0.42);
+  box-shadow: inset 3px 3px 0 rgba(0,0,0,0.75), inset -3px -3px 0 rgba(255,255,255,0.05); }
+#letter textarea { background: rgba(0,0,0,0.42) repeating-linear-gradient(180deg, transparent 0 21px, rgba(57,255,138,0.08) 21px 24px); line-height: 24px; padding-top: 6px; }
+#letter input::placeholder, #letter textarea::placeholder { color: #4a4a4a; text-shadow: none; }
+#letter input:focus, #letter textarea:focus { box-shadow: inset 3px 3px 0 rgba(0,0,0,0.75), inset -3px -3px 0 rgba(255,255,255,0.05), 0 0 0 3px #1f8a4c; }
+#letter .lt-foot { display: flex; justify-content: center; margin-top: 12px; }
+#letter .lt-seal { display: flex; flex-direction: column; align-items: center; gap: 8px; color: #7a7a7a; cursor: pointer; }
+#letter .lt-seal-label { font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; text-shadow: 1px 1px 0 #000; }
+.lt-stone { display: block; width: 72px; height: 72px; background: var(--seal) center / 100% 100% no-repeat; image-rendering: pixelated; }
+#letter .lt-seal:hover .lt-stone, #letter .lt-seal:focus-visible .lt-stone, .lt-stone.big { background-image: var(--seal-lit); }
 #letter .lt-seal:hover .lt-seal-label { color: var(--green); }
-#letter .lt-seal:active .lt-stone { transform: scale(0.94); }
-.lt-stone.big { width: 96px; height: 96px; font-size: 52px; margin: 6px auto; color: var(--green); text-shadow: 0 0 18px var(--green); }
-#letter .lt-sealed { padding: 4px 0; }
-/* sealing: the writing sinks into the stone, the seal presses down and flares */
-#letter .tablet.rolling > .lt-field, #letter .tablet.rolling > .lt-foot, #letter .tablet.rolling > .lt-sub { transition: opacity 0.4s ease, max-height 0.55s ease, margin 0.55s ease; opacity: 0; max-height: 0; overflow: hidden; margin: 0; }
-#letter .tablet.rolling .lt-stone.big { animation: press 0.5s cubic-bezier(0.5, 0, 0.9, 0.4) both, flare 0.9s ease 0.45s; }
-@keyframes press { 0% { transform: scale(1.8); opacity: 0; } 85% { transform: scale(0.94); opacity: 1; } 100% { transform: scale(1); } }
-@keyframes flare { 40% { box-shadow: 0 0 0 5px rgba(57,255,138,0.9), 0 0 60px rgba(57,255,138,0.8); } }
-#letter .tablet.thud { animation: thud 0.25s ease 0.45s; }
-@keyframes thud { 30% { transform: translateY(5px); } 100% { transform: none; } }
+#letter .lt-seal:active .lt-stone { transform: translateY(3px); }
+.lt-stone.big { width: 96px; height: 96px; margin: 4px auto 6px; }
+/* sealing: the writing drops away, the seal stamps down in a few hard frames */
+#letter .tablet.rolling > .lt-field, #letter .tablet.rolling > .lt-foot, #letter .tablet.rolling > .lt-sub { display: none; }
+#letter .tablet.rolling .lt-stone.big { animation: press 0.45s steps(5) both; }
+@keyframes press { 0% { transform: scale(2); opacity: 0; } 80% { transform: scale(0.9); opacity: 1; } 100% { transform: scale(1); } }
+#letter .tablet.thud { animation: thud 0.2s steps(2) 0.45s; }
+@keyframes thud { 50% { transform: translateY(6px); } }
 #letter .tablet.burning { pointer-events: none; }
-#ltEmbers { position: fixed; pointer-events: none; z-index: 46; }
-#letter .lt-after { text-align: center; max-width: 420px; font-family: var(--carve); animation: fade 0.8s ease; }
-#letter .lt-after p { margin: 0 0 12px; font-size: 17px; line-height: 1.6; color: #cfd8d0; }
-#letter .lt-after .fine { font-size: 13px; color: var(--grey); }
+#ltEmbers { position: fixed; pointer-events: none; z-index: 46; image-rendering: pixelated; }
+#letter .lt-after { text-align: center; max-width: 420px; font-family: var(--mono); animation: fade 0.5s steps(4); }
+#letter .lt-after p { margin: 0 0 12px; font-size: 14px; line-height: 1.7; color: #c8c8c8; text-shadow: 2px 2px 0 #000; }
+#letter .lt-after .fine { font-size: 12px; color: var(--grey); }
 #letter .lt-after a, #letter .lt-after .link { color: var(--green); }

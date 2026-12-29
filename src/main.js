@@ -11,6 +11,7 @@ import { Fight } from './fight.js';
 import { iconSVG } from './icons.js';
 import { buildOffering } from './offering.js';
 import { buildTeleop } from './teleop.js';
+import { paintTablet, sealImage, TEXEL } from './letterart.js';
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -903,7 +904,7 @@ function openLetter() {
   if (!OWNER.email) return;
   const form = $('ltForm');
   form.classList.remove('rolling', 'thud', 'burning');
-  form.style.maskImage = form.style.webkitMaskImage = '';
+  form.style.clipPath = '';
   form.hidden = false;
   $('ltAfter').hidden = true;
   $('ltSealed').hidden = true;
@@ -911,8 +912,20 @@ function openLetter() {
   $('ltAddr').textContent = '';
   $('ltAddr').removeAttribute('href');
   $('letter').hidden = false;
+  paintLetter();
   hymn.sfx('open');
   if (!isTouch) setTimeout(() => $('ltName').focus(), 50);
+}
+// paint the stone at the tablet's current size; again whenever it changes
+let letterArt = null;
+function paintLetter() {
+  if (!letterArt) {
+    $('letter').style.setProperty('--seal', `url(${sealImage(false)})`);
+    $('letter').style.setProperty('--seal-lit', `url(${sealImage(true)})`);
+    letterArt = new ResizeObserver(() => paintTablet($('ltBg'), $('ltForm').offsetWidth, $('ltForm').offsetHeight));
+    letterArt.observe($('ltForm'));
+  }
+  paintTablet($('ltBg'), $('ltForm').offsetWidth, $('ltForm').offsetHeight);
 }
 function closeLetter() { $('letter').hidden = true; }
 $('ltClose').onclick = closeLetter;
@@ -976,80 +989,72 @@ async function sendLetter(fields) {
 }
 $('ltDone').onclick = closeLetter;
 
-// Burn an element away from the bottom up: a ragged front eats the paper (an
-// alpha mask redrawn each frame), the paper chars just ahead of it, and green
-// embers lift off the edge.
+// Burn the tablet away from the bottom up, in the sanctum's pixels: a stepped
+// front (clip-path, snapped to the texel grid) eats the stone, a scorched band
+// and a flickering green flame line ride on it, and square embers lift off.
+// The embers canvas is low resolution and scaled up with hard pixels.
 function burnLetter(el, done) {
   hymn.sfx('burn');
   const r = el.getBoundingClientRect();
-  const pad = 80;
+  const P = TEXEL;
+  const pad = 30 * P;
   const cv = $('ltEmbers');
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  Object.assign(cv.style, { left: `${r.left - pad}px`, top: `${r.top - pad * 2}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 3}px` });
-  cv.width = (r.width + pad * 2) * dpr;
-  cv.height = (r.height + pad * 3) * dpr;
+  const W = Math.ceil(r.width / P), H = Math.ceil(r.height / P);
+  const ox = pad / P, oy = (pad * 2) / P; // the tablet's corner, in texels
+  cv.width = W + (pad * 2) / P;
+  cv.height = H + (pad * 3) / P;
+  Object.assign(cv.style, { left: `${r.left - pad}px`, top: `${r.top - pad * 2}px`, width: `${cv.width * P}px`, height: `${cv.height * P}px` });
   const g = cv.getContext('2d');
-  g.scale(dpr, dpr);
-  // the mask: a small canvas, stretched over the scroll
-  const MW = 64, MH = 80;
-  const mc = document.createElement('canvas');
-  mc.width = MW; mc.height = MH;
-  const mg = mc.getContext('2d');
+  const COLS = Math.ceil(W / 2); // the front moves in two-texel columns
   const ph = [Math.random() * 6, Math.random() * 6, Math.random() * 6];
-  const front = (u, k) => 1 - k * 1.25 + Math.sin(u * 9 + ph[0]) * 0.05 + Math.sin(u * 23 + ph[1]) * 0.025 + Math.sin(u * 51 + ph[2] + k * 8) * 0.012;
+  // height of the front at column c, in texels from the top
+  const front = (c, k) => {
+    const u = c / COLS;
+    const f = 1 - k * 1.25 + Math.sin(u * 9 + ph[0]) * 0.05 + Math.sin(u * 23 + ph[1]) * 0.03 + Math.sin(u * 51 + ph[2] + k * 8) * 0.015;
+    return Math.round(f * H);
+  };
   const embers = [];
   const DUR = 2600;
   const t0 = performance.now();
-  const ox = pad, oy = pad * 2; // the scroll's corner inside the embers canvas
+  let flick = 0;
   function frame(now) {
     const k = Math.min(1, (now - t0) / DUR);
-    // mask: keep the paper above the front (y in 0..1, top to bottom)
-    mg.clearRect(0, 0, MW, MH);
-    mg.fillStyle = '#fff';
-    mg.beginPath();
-    mg.moveTo(0, 0);
-    for (let i = 0; i <= MW; i++) mg.lineTo(i, Math.max(0, front(i / MW, k)) * MH);
-    mg.lineTo(MW, 0);
-    mg.closePath();
-    mg.fill();
-    const url = `url(${mc.toDataURL()})`;
-    el.style.maskImage = el.style.webkitMaskImage = url;
-    el.style.maskSize = el.style.webkitMaskSize = '100% 100%';
+    // stone above the front stays
+    const pts = ['0px 0px', `${r.width}px 0px`];
+    for (let c = COLS; c >= 0; c--) {
+      const y = Math.max(0, front(Math.min(c, COLS - 1), k)) * P;
+      pts.push(`${Math.min(r.width, (c + 1) * 2 * P)}px ${y}px`, `${c * 2 * P}px ${y}px`);
+    }
+    el.style.clipPath = `polygon(${pts.join(',')})`;
     el.classList.add('burning');
-    // char, glowing edge, embers
     g.clearRect(0, 0, cv.width, cv.height);
-    const W = r.width, H = r.height;
-    g.save();
-    g.beginPath();
-    for (let i = 0; i <= 80; i++) {
-      const u = i / 80, y = front(u, k) * H;
-      i ? g.lineTo(ox + u * W, oy + y) : g.moveTo(ox + u * W, oy + y);
-    }
-    if (k < 1) {
-      g.lineWidth = 16; g.strokeStyle = 'rgba(30,18,8,0.55)'; g.stroke(); // scorched paper
-      g.shadowColor = '#39ff8a'; g.shadowBlur = 18;
-      g.lineWidth = 3; g.strokeStyle = '#9effc4'; g.stroke(); // the green flame line
-      g.lineWidth = 1.2; g.strokeStyle = '#eafff2'; g.stroke();
-    }
-    g.restore();
-    if (k < 1) for (let n = 0; n < 9; n++) {
-      const u = Math.random(), y = front(u, k) * H;
+    flick++;
+    if (k < 1) for (let c = 0; c < COLS; c++) {
+      const y = front(c, k);
       if (y < 0 || y > H) continue;
-      embers.push({ x: ox + u * W, y: oy + y, vx: (Math.random() - 0.5) * 0.6, vy: -0.6 - Math.random() * 1.6, life: 1, s: 1.5 + Math.random() * 2.5 });
+      const x = ox + c * 2;
+      // scorched band just above the flame
+      g.fillStyle = '#120d07';
+      g.fillRect(x, oy + y - 3, 2, 2);
+      g.fillStyle = '#2a1d0e';
+      g.fillRect(x, oy + y - 5, 2, 2);
+      // the flame line, flickering a texel up and down
+      const j = ((c * 7 + flick) % 5 === 0) ? -1 : 0;
+      g.fillStyle = (c + flick) % 3 ? '#39ff8a' : '#b6ffd4';
+      g.fillRect(x, oy + y - 1 + j, 2, 1);
+      g.fillStyle = '#1f8a4c';
+      g.fillRect(x, oy + y + j, 2, 1);
+      if (Math.random() < 0.09) embers.push({ x, y: oy + y - 1, vx: (Math.random() - 0.5) * 0.25, vy: -0.25 - Math.random() * 0.55, life: 1, big: Math.random() < 0.3 });
     }
-    g.save();
-    g.globalCompositeOperation = 'lighter';
     for (const e of embers) {
       e.life -= 0.012 + Math.random() * 0.01;
-      e.x += e.vx + Math.sin(now / 200 + e.y * 0.05) * 0.35;
+      e.x += e.vx + (Math.random() - 0.5) * 0.3;
       e.y += e.vy;
-      e.vy *= 0.995;
       if (e.life <= 0) continue;
-      g.fillStyle = `rgba(${120 + 100 * e.life | 0},255,${150 + 60 * e.life | 0},${e.life})`;
-      g.shadowColor = '#39ff8a'; g.shadowBlur = 8;
-      g.fillRect(e.x, e.y, e.s, e.s);
+      g.fillStyle = e.life > 0.66 ? '#b6ffd4' : e.life > 0.33 ? '#39ff8a' : '#1f8a4c';
+      const s = e.big && e.life > 0.4 ? 2 : 1;
+      g.fillRect(Math.round(e.x), Math.round(e.y), s, s);
     }
-    g.restore();
     for (let i = embers.length - 1; i >= 0; i--) if (embers[i].life <= 0) embers.splice(i, 1);
     if (k < 1 || embers.length) requestAnimationFrame(frame);
     else g.clearRect(0, 0, cv.width, cv.height);
